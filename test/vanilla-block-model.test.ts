@@ -61,6 +61,10 @@ describe('vanilla block model classification', () => {
     }
   })
 
+  it('classifies copper block as a cube', () => {
+    expect(classifyVanillaBlockType('copper_block')).toEqual(Result.succeed('cube'))
+  })
+
   it('classifies stateful piston bases as special models', () => {
     for (const blockType of ['piston', 'sticky_piston'] as const) {
       expect(EXPLICIT_CUBE_BLOCK_TYPES.has(blockType)).toBe(false)
