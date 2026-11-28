@@ -1,5 +1,11 @@
 # @nerima-games/mc-meshing
 
+## 0.7.1
+
+### Patch Changes
+
+- Upgrade mc-kernel to 0.19.0 and classify copper blocks as cubes.
+
 ## 0.7.0
 
 ### Minor Changes
