@@ -24,6 +24,7 @@ const EXPLICIT_CUBE_BLOCK_TYPE_NAMES = [
   'coal_block',
   'coal_ore',
   'cobblestone',
+  'copper_block',
   'copper_ore',
   'crafting_table',
   'deepslate',
