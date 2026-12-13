@@ -54,7 +54,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      verify_outcome: ${{ steps.verify.outcome }}
       status_checks: ${{ steps.suite-count.outputs.status_checks }}
 
     steps:
@@ -88,7 +87,6 @@ jobs:
         run: nix develop --command pnpm install --frozen-lockfile
 
       - name: Verify
-        id: verify
         run: nix develop --command pnpm verify
 
       - name: Changeset status
@@ -139,33 +137,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # Only ledger rows whose audit status in completion-criteria.md of
-      # mc-compose is `implemented` and that a package test measures directly.
-      # A `partial` row is added once its implementation lands. The verdict is
-      # the ci job's Verify step outcome, not the job's result: an Audit or
-      # Coverage failure leaves the row passed, and a failure in typecheck,
-      # lint or the suite marks it failed.
       - name: Write status checks
         env:
-          VERIFY_OUTCOME: ${{ needs.ci.outputs.verify_outcome }}
           STATUS_CHECKS: ${{ needs.ci.outputs.status_checks }}
-        run: |
-          case "${VERIFY_OUTCOME}" in
-            success) verdict=pass; reason="" ;;
-            failure) verdict=fail; reason="pnpm verify（型検査・lint・単体テスト）が失敗した。" ;;
-            *) verdict=unmeasurable; reason="pnpm verify まで到達せず測れなかった。" ;;
-          esac
-          jq -n --arg verdict "${verdict}" --arg reason "${reason}" \
-            --arg measuredAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --argjson suiteChecks "${STATUS_CHECKS:-[]}" '
-            ([
-              {id: "ledger/perf/fr-3.3", title: "不透明と水のサブメッシュ出力", file: "test/mesh.test.ts"}
-            ]
-            | map({
-                id, title, group: "ledger", owner: "mc-meshing",
-                verdict: $verdict, evidence: [], testRef: {file}, measuredAt: $measuredAt
-              } + (if $reason == "" then {} else {reason: $reason} end))) + $suiteChecks
-          ' > status-checks.json
+        run: jq -n --argjson suiteChecks "${STATUS_CHECKS:-[]}" '$suiteChecks' > status-checks.json
 
       # Pinned to a commit, not a mutable tag.
       - name: Publish status
