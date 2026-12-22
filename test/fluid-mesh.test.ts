@@ -528,6 +528,97 @@ describe('the corner averaging', () => {
   )
 })
 
+describe('the per-call sampling caches', () => {
+  it.effect('water and lava beside each other keep their own cached surface heights', () =>
+    Effect.sync(() => {
+      const chunk = chunkWith(
+        [
+          [8, 64, 8, WATER],
+          [9, 64, 8, LAVA],
+        ],
+        [
+          [8, 64, 8, 0, 1],
+          [9, 64, 8, 1, 0],
+        ],
+      )
+      const quads = meshChunk(chunk, {}, CONFIG).fluids
+      expect(ysOf(expectDefined(topAt(quads, 8, 8), 'expected the water top'))).toStrictEqual([
+        64.875,
+        64.875,
+        64.875,
+        64.875,
+      ])
+      expect(ysOf(expectDefined(topAt(quads, 9, 8), 'expected the lava top'))).toStrictEqual([
+        64.75,
+        64.75,
+        64.75,
+        64.75,
+      ])
+    }),
+  )
+
+  it.effect('a neighbour chunk’s same-index water is not read from this chunk’s cache', () =>
+    Effect.sync(() => {
+      const chunk = chunkWith(
+        [
+          [0, 64, 8, WATER],
+          [15, 64, 8, WATER],
+        ],
+        [
+          [0, 64, 8, 0, 1],
+          [15, 64, 8, 0, 1],
+        ],
+      )
+      const neighbour = chunkWith([[0, 64, 8, WATER]], [[0, 64, 8, 4, 0]])
+      const quads = meshChunk(chunk, { xPos: neighbour }, CONFIG).fluids
+      expect(ysOf(expectDefined(topAt(quads, 0, 8), 'expected the far top'))).toStrictEqual([
+        64.875,
+        64.875,
+        64.875,
+        64.875,
+      ])
+      expect(ysOf(expectDefined(topAt(quads, 15, 8), 'expected the seam top'))).toStrictEqual([
+        64.875,
+        64.875,
+        64.6875,
+        64.6875,
+      ])
+    }),
+  )
+
+  it.effect('distant columns of different heights do not share a cache key', () =>
+    Effect.sync(() => {
+      const chunk = chunkWith(
+        [
+          [2, 64, 2, WATER],
+          [2, 64, 13, WATER],
+          [13, 64, 2, WATER],
+          [13, 64, 13, WATER],
+        ],
+        [
+          [2, 64, 2, 0, 1],
+          [2, 64, 13, 6, 0],
+          [13, 64, 2, 4, 0],
+          [13, 64, 13, 2, 0],
+        ],
+      )
+      const quads = meshChunk(chunk, {}, CONFIG).fluids
+      expect(ysOf(expectDefined(topAt(quads, 2, 2), 'expected top at 2,2'))).toStrictEqual([
+        64.875, 64.875, 64.875, 64.875,
+      ])
+      expect(ysOf(expectDefined(topAt(quads, 2, 13), 'expected top at 2,13'))).toStrictEqual([
+        64.25, 64.25, 64.25, 64.25,
+      ])
+      expect(ysOf(expectDefined(topAt(quads, 13, 2), 'expected top at 13,2'))).toStrictEqual([
+        64.5, 64.5, 64.5, 64.5,
+      ])
+      expect(ysOf(expectDefined(topAt(quads, 13, 13), 'expected top at 13,13'))).toStrictEqual([
+        64.75, 64.75, 64.75, 64.75,
+      ])
+    }),
+  )
+})
+
 describe('the renderer flow descriptor', () => {
   it.effect('source and flat flow state are horizontally still', () =>
     Effect.sync(() => {

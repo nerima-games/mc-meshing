@@ -83,7 +83,7 @@
 | `rendering/.../greedy-meshing-ao.ts:8`（ストレージレイアウト） | `domain/chunk-view.ts` の `blockIndex` | **同一**。参照実装の fixture 互換のため |
 | `rendering/.../greedy-meshing-types.ts:40`（`AIR = 0`） | `domain/chunk-view.ts` の `AIR` | 同一 |
 | `rendering/.../greedy-meshing-fluid-state.ts:37-43`（水面高） | `domain/fluid-mesh.ts` の `SOURCE_SURFACE_HEIGHT` / `heightForLevel` | `maxLevel` は注入（`design-notes.md` M-12） |
-| `rendering/.../greedy-meshing-fluid-state.ts:74-127`（4 隅の平均） | `domain/fluid-mesh.ts` の `cornerHeight` | 水面の幾何形状。renderer 向けの方向は復号済み状態から `FluidFlow` として追加 |
+| `rendering/.../greedy-meshing-fluid-state.ts:74-127`（4 隅の平均） | `domain/fluid-sampling.ts` の `cornerHeightsForCell` | 水面の幾何形状。renderer 向けの方向は復号済み状態から `FluidFlow` として追加 |
 | `rendering/.../greedy-meshing-fluid-state.ts:133-134`（`isFluidFaceOccluder`） | `domain/fluid-mesh.ts` の `hidesFluidFace` | `occludes()` で表現。植物も遮蔽しない（M-11 との整合） |
 | `rendering/.../greedy-meshing-fluids.ts:15-205`（`meshFluidFaces`） | `domain/fluid-mesh.ts` の `meshFluidSurfaces` | 光の入力は `ChunkView.light` と `domain/light-sampling.ts` で復元。ワールドオフセットを外し、側面 4 本は 1 つの関数に畳んだ |
 | `rendering/.../plant-mesh.ts` の専用形状 | `domain/special-mesh.ts` の `meshSpecialBlocks` | kernel の render kind から cactus / slab / pressure plate / rail / lily pad の geometry を生成。rail は `ChunkView.railShapes` の復号済み sidecar から vanilla の 10 状態を選択する。resource-pack JSON の検証は `domain/resource-pack-schema.ts`、state / model 解決と純粋な quad 化は `domain/resource-pack-resolver.ts` / `domain/resource-pack-mesh.ts` に分離し、generic state の自動接続、loader / PNG atlas / material は対象外 |
