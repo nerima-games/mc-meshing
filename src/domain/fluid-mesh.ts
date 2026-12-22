@@ -15,7 +15,7 @@ import {
   type FluidSpace,
   type FluidViewFailure,
   blockStateIn,
-  cornerHeight,
+  cornerHeightsForCell,
   flowAt,
   heightAcross,
   heightIn,
@@ -35,8 +35,6 @@ const FLUID_LOOKUP_UNSET = 0
 const CELL_SPAN = 1
 const LOOP_STEP = 1
 const ZERO_INDEX = 0
-const CORNER_NEAR = 0
-const CORNER_FAR = 1
 const CORNER_NEAR_NEAR_INDEX = 0
 const CORNER_NEAR_FAR_INDEX = 1
 const CORNER_FAR_FAR_INDEX = 2
@@ -290,11 +288,8 @@ const topPatchCorners = (
   blockId: BlockId,
 ): readonly [number, number, number, number] => {
   const [, y] = position
-  const y00 = y + cornerHeight(space, position, [CORNER_NEAR, CORNER_NEAR], blockId)
-  const y01 = y + cornerHeight(space, position, [CORNER_NEAR, CORNER_FAR], blockId)
-  const y11 = y + cornerHeight(space, position, [CORNER_FAR, CORNER_FAR], blockId)
-  const y10 = y + cornerHeight(space, position, [CORNER_FAR, CORNER_NEAR], blockId)
-  return [y00, y01, y11, y10]
+  const [y00, y01, y11, y10] = cornerHeightsForCell(space, position, blockId)
+  return [y + y00, y + y01, y + y11, y + y10]
 }
 
 /**
@@ -351,6 +346,8 @@ const meshFluidCellsInBounds = (
     fluidViews,
     neighbours,
     blockStateSamples: new Map(),
+    heightSamples: new Map(),
+    surfaceHeights: new Map(),
     stateFailure,
   }
   const [[minX, minY, minZ], [maxX, maxY, maxZ]] = [bounds.min, bounds.max]

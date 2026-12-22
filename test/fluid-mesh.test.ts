@@ -501,7 +501,7 @@ describe('the corner averaging', () => {
 
   it.effect('the cell is always one of its own corner samples, so no corner is ever NaN', () =>
     Effect.sync(() => {
-      // `cornerHeight` divides by `sampleCount` and carries NO guard against
+      // The corner average divides by `sampleCount` and carries NO guard against
       // Zero, because the cell that reached it resolved to the fluid being asked
       // About and is one of the four samples of all four of its own corners. A
       // Guard would be the unreachable branch M-11 removed from
@@ -1004,6 +1004,19 @@ describe('the injected fluid table', () => {
       })
       for (let rawBlockId = 0; rawBlockId <= MAX_BLOCK_ID; rawBlockId += 1) {
         expect(isFluidBlock(lookup, makeBlockId(rawBlockId))).toBe(false)
+      }
+    }),
+  )
+
+  it.effect('an empty chunk emits no fluid quads even with a fluid table configured', () =>
+    Effect.sync(() => {
+      const lookup = buildFluidLookup(CONFIG)
+      expect(isFluidBlock(lookup, WATER)).toBe(true)
+      const layers = new Uint8Array(MAX_BLOCK_ID + 1)
+      const plants = new Uint8Array(MAX_BLOCK_ID + 1)
+      for (const chunk of [chunkWith([]), chunkWith([], [[0, 0, 0, 0, 0]])]) {
+        const result = meshFluidSurfacesResult(chunk, {}, lookup, layers, plants, CHUNK_HEIGHT)
+        expect(expectSuccess(result)).toStrictEqual([])
       }
     }),
   )
