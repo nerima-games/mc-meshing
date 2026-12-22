@@ -15,8 +15,10 @@ overrides:
   # pnpm audit: GHSA-68fv-2mgg-jv7q
   source-map-js: 1.2.2
   # pnpm audit: GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-587h-7wmj-h5pm,
-  # GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22
-  vite: 7.3.7
+  # GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, GHSA-p4f5-76q4-ffq7
+  vite: 7.3.8
+  # pnpm audit: GHSA-rfgr-cjwv-66j6
+  semver: 7.8.6
   # pnpm audit: GHSA-qxg6-89mg-rqv8, GHSA-xp26-3454-mjgp
   '@vitest/mocker': 4.1.12
   # pnpm audit: GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-587h-7wmj-h5pm
