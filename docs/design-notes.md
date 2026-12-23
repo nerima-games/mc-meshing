@@ -1250,7 +1250,7 @@ M-11 が「セルの 10 分の 1 を占める 2 枚の対角パネルは何も�
 - `REGRESSION: no two fluid quads are identical, and none merges` ——
   重複被覆（z-fighting）と、1 セルを超える quad が出ていないことの両方
 - `the cell is always one of its own corner samples, so no corner is ever NaN` ——
-  `cornerHeight` にゼロ除算のガードが**無い**ことの根拠。チャンクの 4 隅で確認する
+  `cornerHeightsForCell` にゼロ除算のガードが**無い**ことの根拠。チャンクの 4 隅で確認する
 
 ### 到達不能なガードを**入れて、測って、外した**（このリポジトリで 3 度目）
 

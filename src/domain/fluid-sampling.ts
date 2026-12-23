@@ -94,7 +94,6 @@ export type FluidSamplingFailure =
     }
 
 const FLUID_LOOKUP_DATA_VIEWS = new WeakMap<Uint16Array, DataView>()
-const FLUID_ARRAY_DATA_VIEWS = new WeakMap<Readonly<Uint8Array>, DataView>()
 const ENDIANNESS_MARKER = new Uint16Array([1])
 const HOST_IS_LITTLE_ENDIAN = new Uint8Array(ENDIANNESS_MARKER.buffer)[ZERO_INDEX] === 1
 
@@ -105,16 +104,6 @@ const dataViewForLookup = (lookup: Uint16Array): DataView => {
   }
   const view = new DataView(lookup.buffer, lookup.byteOffset, lookup.byteLength)
   FLUID_LOOKUP_DATA_VIEWS.set(lookup, view)
-  return view
-}
-
-const dataViewForFluidArray = (values: Readonly<Uint8Array>): DataView => {
-  const cached = FLUID_ARRAY_DATA_VIEWS.get(values)
-  if (cached) {
-    return cached
-  }
-  const view = new DataView(values.buffer, values.byteOffset, values.byteLength)
-  FLUID_ARRAY_DATA_VIEWS.set(values, view)
   return view
 }
 
@@ -231,6 +220,8 @@ export type FluidSpace = {
   readonly context: FluidContext
   readonly fluidViews?: ReadonlyMap<ChunkView, FluidView>
   readonly blockStateSamples?: Map<ChunkView, Map<ChunkBlockIndex, FluidBlockStateSample | null>>
+  readonly heightSamples: Map<ChunkView, Float64Array>
+  readonly surfaceHeights: Map<BlockId, Float64Array>
   readonly stateFailure: { failure: FluidSamplingFailure | null }
 }
 
@@ -268,8 +259,7 @@ export type FluidSample = {
   readonly here: number
 }
 
-const fluidArrayValueAt = (values: Readonly<Uint8Array>, index: number): number =>
-  dataViewForFluidArray(values).getUint8(index)
+const fluidArrayValueAt = (values: Readonly<Uint8Array>, index: number): number => Number(values[index])
 
 const fluidViewIn = (space: FluidSpace, view: ChunkView): FluidView | undefined => {
   const fluidViews = space.fluidViews
@@ -391,6 +381,15 @@ export const blockStateIn = (
   return stateSampleFor(space, view, blockIndex(lx, y, lz, view.height), wantId)?.blockState
 }
 
+const heightSamplesFor = (space: FluidSpace, view: ChunkView): Float64Array => {
+  let viewSamples = space.heightSamples.get(view)
+  if (typeof viewSamples === 'undefined') {
+    viewSamples = new Float64Array(view.blocks.length).fill(Number.NaN)
+    space.heightSamples.set(view, viewSamples)
+  }
+  return viewSamples
+}
+
 const heightInView = (space: FluidSpace, view: ChunkView, position: FluidPosition, wantId: BlockId): number => {
   const [lx, y, lz] = position
   if (getBlock(view, lx, y, lz) !== wantId) {
@@ -400,21 +399,37 @@ const heightInView = (space: FluidSpace, view: ChunkView, position: FluidPositio
     return NO_FLUID
   }
   const index = blockIndex(lx, y, lz, view.height)
+  const heightSamples = heightSamplesFor(space, view)
+  const cached = Number(heightSamples[index])
+  if (cached >= NO_FLUID) {
+    return cached
+  }
+  let height: number
   const fluid = fluidViewIn(space, view)
   if (typeof view.blockStates !== 'undefined' || typeof fluid === 'undefined') {
     const state = stateSampleFor(space, view, index, wantId)
     if (state) {
       if (state.falling) {
-        return FULL_HEIGHT
+        height = FULL_HEIGHT
+      } else {
+        height = heightForLevel(state.level, state.maximum, state.source)
       }
-      return heightForLevel(state.level, state.maximum, state.source)
+    } else {
+      height = heightForLevel(
+        levelIn(fluid, index),
+        maximumLevelForFluidIn(space, wantId),
+        sourceIn(fluid, index),
+      )
     }
+  } else {
+    height = heightForLevel(
+      levelIn(fluid, index),
+      maximumLevelForFluidIn(space, wantId),
+      sourceIn(fluid, index),
+    )
   }
-  return heightForLevel(
-    levelIn(fluid, index),
-    maximumLevelForFluidIn(space, wantId),
-    sourceIn(fluid, index),
-  )
+  heightSamples[index] = height
+  return height
 }
 
 export const heightIn = (space: FluidSpace, position: FluidPosition, wantId: BlockId): number =>
@@ -547,36 +562,95 @@ export const flowAt = (sample: FluidSample): FluidFlow => {
   }
 }
 
-const surfaceHeightOfColumn = (space: FluidSpace, position: FluidPosition, wantId: BlockId): number => {
-  const here = heightAcross(space, position, wantId)
-  if (here === NO_FLUID) {
-    return NO_FLUID
+const SURFACE_HEIGHT_SAMPLE_WIDTH = CHUNK_SIZE + 2
+const SURFACE_HEIGHT_SAMPLE_LAYER = SURFACE_HEIGHT_SAMPLE_WIDTH * SURFACE_HEIGHT_SAMPLE_WIDTH
+
+const surfaceHeightsFor = (space: FluidSpace, wantId: BlockId): Float64Array => {
+  let wantHeights = space.surfaceHeights.get(wantId)
+  if (typeof wantHeights === 'undefined') {
+    wantHeights = new Float64Array((space.chunk.height + 1) * SURFACE_HEIGHT_SAMPLE_LAYER).fill(Number.NaN)
+    space.surfaceHeights.set(wantId, wantHeights)
   }
-  const [lx, y, lz] = position
-  if (heightAcross(space, [lx, y + CELL_BELOW_STEP, lz], wantId) === NO_FLUID) {
-    return here
-  }
-  return FULL_HEIGHT
+  return wantHeights
 }
 
-export const cornerHeight = (
+type SurfaceHeightSampler = {
+  readonly space: FluidSpace
+  readonly wantId: BlockId
+  readonly surfaceHeights: Float64Array
+}
+
+const surfaceHeightOfColumn = (sampler: SurfaceHeightSampler, lx: number, y: number, lz: number): number => {
+  const { space, wantId, surfaceHeights } = sampler
+  const key = (y * SURFACE_HEIGHT_SAMPLE_WIDTH + lx + CORNER_WINDOW_START_OFFSET) *
+      SURFACE_HEIGHT_SAMPLE_WIDTH +
+    lz +
+    CORNER_WINDOW_START_OFFSET
+  const cached = Number(surfaceHeights[key])
+  if (cached >= NO_FLUID) {
+    return cached
+  }
+  const here = heightAcross(space, [lx, y, lz], wantId)
+  let height: number
+  if (here === NO_FLUID) {
+    height = NO_FLUID
+  } else if (heightAcross(space, [lx, y + CELL_BELOW_STEP, lz], wantId) === NO_FLUID) {
+    height = here
+  } else {
+    height = FULL_HEIGHT
+  }
+  surfaceHeights[key] = height
+  return height
+}
+
+const meanOfFourCornerHeights = (first: number, second: number, third: number, fourth: number): number => {
+  const heightSum = Math.max(first, FLUID_LOOKUP_UNSET) +
+    Math.max(second, FLUID_LOOKUP_UNSET) +
+    Math.max(third, FLUID_LOOKUP_UNSET) +
+    Math.max(fourth, FLUID_LOOKUP_UNSET)
+  const sampleCount =
+    Number(first !== NO_FLUID) + Number(second !== NO_FLUID) + Number(third !== NO_FLUID) + Number(fourth !== NO_FLUID)
+  return heightSum / sampleCount
+}
+
+type FourCornerHeights = readonly [number, number, number, number]
+
+/**
+ * The four top-patch corner heights of one fluid cell, in the reference
+ * winding order (near-near, near-far, far-far, far-near).
+ *
+ * The four corners share the nine sampled columns around the cell, so each
+ * column is sampled once instead of four times. Each corner sums its own four
+ * columns in the reference's outer-x then inner-z order, which keeps the
+ * floating-point result bit-identical.
+ */
+export const cornerHeightsForCell = (
   space: FluidSpace,
   position: FluidPosition,
-  corner: readonly [cornerX: number, cornerZ: number],
   wantId: BlockId,
-): number => {
+): FourCornerHeights => {
   const [lx, y, lz] = position
-  const [cornerX, cornerZ] = corner
-  let heightSum = 0
-  let sampleCount = 0
-  for (let sx = lx + cornerX - CORNER_WINDOW_START_OFFSET; sx <= lx + cornerX; sx += INDEX_TO_COUNT_OFFSET) {
-    for (let sz = lz + cornerZ - CORNER_WINDOW_START_OFFSET; sz <= lz + cornerZ; sz += INDEX_TO_COUNT_OFFSET) {
-      const height = surfaceHeightOfColumn(space, [sx, y, sz], wantId)
-      heightSum += Math.max(height, FLUID_LOOKUP_UNSET)
-      sampleCount += Number(height !== NO_FLUID) * INDEX_TO_COUNT_OFFSET
-    }
-  }
-  return heightSum / sampleCount
+  const surfaceHeights = surfaceHeightsFor(space, wantId)
+  const sampler: SurfaceHeightSampler = { space, wantId, surfaceHeights }
+  const nearX = lx - CORNER_WINDOW_START_OFFSET
+  const farX = lx + CORNER_WINDOW_START_OFFSET
+  const nearZ = lz - CORNER_WINDOW_START_OFFSET
+  const farZ = lz + CORNER_WINDOW_START_OFFSET
+  const h00 = surfaceHeightOfColumn(sampler, nearX, y, nearZ)
+  const h01 = surfaceHeightOfColumn(sampler, nearX, y, lz)
+  const h02 = surfaceHeightOfColumn(sampler, nearX, y, farZ)
+  const h10 = surfaceHeightOfColumn(sampler, lx, y, nearZ)
+  const h11 = surfaceHeightOfColumn(sampler, lx, y, lz)
+  const h12 = surfaceHeightOfColumn(sampler, lx, y, farZ)
+  const h20 = surfaceHeightOfColumn(sampler, farX, y, nearZ)
+  const h21 = surfaceHeightOfColumn(sampler, farX, y, lz)
+  const h22 = surfaceHeightOfColumn(sampler, farX, y, farZ)
+  return [
+    meanOfFourCornerHeights(h00, h01, h10, h11),
+    meanOfFourCornerHeights(h01, h02, h11, h12),
+    meanOfFourCornerHeights(h11, h12, h21, h22),
+    meanOfFourCornerHeights(h10, h11, h20, h21),
+  ]
 }
 
 export const hidesFluidFace = (context: FluidContext, blockId: BlockId): boolean =>

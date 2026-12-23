@@ -6,7 +6,12 @@ import {
   emptyChunk as emptyChunkResult,
 } from '../src/domain/chunk-view.js'
 import { EMPTY_MESH_CONFIG } from '../src/domain/opacity.js'
-import { buildFluidLookup, heightIn, validateFluidViews } from '../src/domain/fluid-sampling.js'
+import {
+  buildFluidLookup,
+  cornerHeightsForCell,
+  heightIn,
+  validateFluidViews,
+} from '../src/domain/fluid-sampling.js'
 
 const BLOCK_ID = Result.getOrThrow(KernelBlockId.result(1))
 const MISSING_BLOCK_ID = Result.getOrThrow(KernelBlockId.result(5))
@@ -36,6 +41,8 @@ describe('fluid lookup construction', () => {
         layers: new Uint8Array(BLOCK_ID_MAX + 1),
         plants: new Uint8Array(BLOCK_ID_MAX + 1),
       },
+      heightSamples: new Map(),
+      surfaceHeights: new Map(),
       stateFailure: { failure: null },
     }
 
@@ -153,10 +160,13 @@ describe('fluid lookup construction', () => {
         layers: new Uint8Array(BLOCK_ID_MAX + 1),
         plants: new Uint8Array(BLOCK_ID_MAX + 1),
       },
+      heightSamples: new Map(),
+      surfaceHeights: new Map(),
       stateFailure: { failure: null },
     }
 
     expect(heightIn(space, position, BLOCK_ID)).toBe(8 / 9)
+    expect(cornerHeightsForCell(space, position, BLOCK_ID)).toStrictEqual([8 / 9, 8 / 9, 8 / 9, 8 / 9])
   })
 
   it('reads each fluid maximum once per sampling space across sidecar height samples', () => {
@@ -193,6 +203,8 @@ describe('fluid lookup construction', () => {
           layers: new Uint8Array(BLOCK_ID_MAX + 1),
           plants: new Uint8Array(BLOCK_ID_MAX + 1),
         },
+        heightSamples: new Map(),
+        surfaceHeights: new Map(),
         stateFailure: { failure: null },
       }
     }
