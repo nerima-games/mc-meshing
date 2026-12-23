@@ -1,5 +1,11 @@
 # @nerima-games/mc-meshing
 
+## 0.7.3
+
+### Patch Changes
+
+- Chunks that contain an end crystal no longer fail to mesh. An end crystal produces no geometry from this package, so it is not drawn here. Other unsupported block models still fail with `UnsupportedSpecialBlockModel`.
+
 ## 0.7.2
 
 ### Patch Changes
