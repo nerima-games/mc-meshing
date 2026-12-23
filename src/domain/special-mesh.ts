@@ -2631,7 +2631,7 @@ const SPECIAL_BLOCK_MODEL_BUILDERS: Readonly<Partial<Record<BlockType, BlockMode
   wither_skeleton_skull: witherSkullModelPartsOf,
   chorus_flower: chorusFlowerModelPartsOf,
   chorus_plant: chorusPlantModelPartsOf,
-  end_crystal: ({ blockId, blockType }) => Result.fail({ _tag: 'UnsupportedSpecialBlockModel', blockId, blockType }),
+  end_crystal: () => Result.succeed([]),
 }
 
 const blockModelPartsOf = (
