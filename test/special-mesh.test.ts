@@ -480,7 +480,7 @@ describe('kernel-defined special block geometry', () => {
     }),
   )
 
-  it.effect('meshes portal surfaces as planes and keeps entity-only crystal models typed', () =>
+  it.effect('meshes portal surfaces as planes and emits no quads for end crystals', () =>
     Effect.sync(() => {
       const portalSurface = { minX: 8, maxX: 9, minY: 64 + 12 / 16, maxY: 64 + 12 / 16, minZ: 8, maxZ: 9 }
       for (const blockId of [END_PORTAL, END_GATEWAY]) {
@@ -489,11 +489,7 @@ describe('kernel-defined special block geometry', () => {
         expect(vertexBounds(quads)).toStrictEqual(portalSurface)
         expect(quads.every((quad) => quad.kind === 'blockModel' && (quad.direction === 'yNeg' || quad.direction === 'yPos'))).toBe(true)
       }
-      expect(meshSpecialBlocks(SPECIAL_LOOKUP, chunkWith([[8, 64, 8, END_CRYSTAL]]), {}, CHUNK_HEIGHT)).toStrictEqual(Result.fail({
-        _tag: 'UnsupportedSpecialBlockModel',
-        blockId: END_CRYSTAL,
-        blockType: 'end_crystal',
-      }))
+      expect(meshSpecialBlocks(SPECIAL_LOOKUP, chunkWith([[8, 64, 8, END_CRYSTAL]]), {}, CHUNK_HEIGHT)).toStrictEqual(Result.succeed([]))
     }),
   )
 
