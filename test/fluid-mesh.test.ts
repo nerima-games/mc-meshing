@@ -17,7 +17,7 @@ import { describe, expect, it } from './effect-test.js'
 import { Effect, Option, Result } from 'effect'
 import { vi } from 'vitest'
 import * as FastCheck from 'fast-check'
-import { BlockId as KernelBlockId, ChunkAxis, FLUID_LEVEL_MAX, blockIdOf, chunkCoord, encodeBlockState } from '@nerima-games/mc-kernel'
+import { BlockId as KernelBlockId, ChunkAxis, blockIdOf, chunkCoord, encodeBlockState } from '@nerima-games/mc-kernel'
 import { MAX_BLOCK_ID, type BlockId } from '../src/domain/block-data'
 import {
   BLOCKS_PER_CHUNK,
@@ -213,7 +213,6 @@ describe('the height of one cell', () => {
       expect(heightOfState(WATER, 0)).toBe(SOURCE_SURFACE_HEIGHT)
       expect(heightOfState(WATER, 7)).toBe(1 / 8)
       expect(heightOfState(WATER, 8)).toBe(1)
-      expect(heightOfState(WATER, FLUID_LEVEL_MAX)).toBe(1)
       expect(heightOfState(LAVA, 0)).toBe(SOURCE_SURFACE_HEIGHT)
       expect(heightOfState(LAVA, 6)).toBe(1 / 4)
 
@@ -221,6 +220,24 @@ describe('the height of one cell', () => {
       expect(waterTop?.blockState?.level).toBe(6)
     }),
   )
+
+  it.each([
+    ['water', WATER, [SOURCE_SURFACE_HEIGHT, 7 / 8, 6 / 8, 5 / 8, 4 / 8, 3 / 8, 2 / 8, 1 / 8]],
+    ['lava', LAVA, [SOURCE_SURFACE_HEIGHT, 3 / 4, 3 / 4, 2 / 4, 2 / 4, 1 / 4, 1 / 4, 1 / 4]],
+  ] as const)('meshes every kernel level of %s, treating 8 to 15 as a full falling column', (_kind, blockId, flowingHeights) => {
+    const surfaces = Array.from({ length: 16 }, (_unused, level) => {
+      const top = expectDefined(
+        faceOfDirection(meshChunk(chunkWithBlockState(blockId, { level }), {}, CONFIG).fluids, 'yPos'),
+        'Expected a visible fluid surface',
+      )
+      return { falling: top.flow?.falling, height: top.vertices[0][1] - 64, level: top.blockState?.level }
+    })
+
+    expect(surfaces).toStrictEqual([
+      ...flowingHeights.map((height, level) => ({ falling: false, height, level })),
+      ...Array.from({ length: 8 }, (_unused, depth) => ({ falling: true, height: 1, level: 8 + depth })),
+    ])
+  })
 
   it.effect('returns a typed codec failure for malformed fluid block state during meshing', () =>
     Effect.sync(() => {
@@ -1222,7 +1239,7 @@ describe('the injected fluid table', () => {
     ['no level', Reflect.get({}, 'level')],
     ['a fractional level', 0.5],
     ['a level below the kernel range', -1],
-    ['a level above the kernel range', FLUID_LEVEL_MAX + 1],
+    ['a level above the kernel range', 16],
   ])('returns a typed failure when the kernel yields %s', async (_description, level) => {
     vi.resetModules()
     vi.doMock('@nerima-games/mc-kernel', async () => {
