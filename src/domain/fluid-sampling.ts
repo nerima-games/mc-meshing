@@ -1,7 +1,7 @@
-import { Result } from 'effect'
+import { Result, Schema } from 'effect'
 import {
   BlockId as KernelBlockId,
-  FLUID_LEVEL_MAX,
+  BlockStateLevelSchema,
   FLOWING_FLUID_LEVEL,
   blockTypeOfId,
   type EffectiveBlockStateValues,
@@ -32,7 +32,6 @@ const INDEX_TO_COUNT_OFFSET = 1
 const FLUID_LOOKUP_UNSET = 0
 const MIN_FLUID_LEVEL = 0
 const MAX_FLUID_LEVEL = 0xff
-const MAX_FLUID_STATE_LEVEL = FLUID_LEVEL_MAX
 const FULL_HEIGHT = 1
 const ZERO_INDEX = 0
 const CORNER_WINDOW_START_OFFSET = 1
@@ -320,9 +319,7 @@ const rememberNoFluidSample = (
 
 const isFluidBlockType = (blockType: string | undefined): boolean => blockType === 'water' || blockType === 'lava'
 
-const isFluidStateLevel = (rawLevel: unknown): rawLevel is number =>
-  typeof rawLevel === 'number' && Number.isInteger(rawLevel) &&
-  rawLevel >= MIN_FLUID_LEVEL && rawLevel <= MAX_FLUID_STATE_LEVEL
+const isFluidStateLevel = Schema.is(BlockStateLevelSchema)
 
 const stateSampleFor = (
   space: FluidSpace,
