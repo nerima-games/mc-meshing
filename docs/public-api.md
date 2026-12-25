@@ -175,7 +175,7 @@ export type MeshLayers = {
 }
 ```
 
-The greedy mesher merges coplanar opaque cube faces that share direction, block ID, AO, and corner light. Transparent cube faces remain unit-sized. `meshChunkNaive` is the unmerged oracle; `meshChunkRegion` emits geometry owned by a dirty half-open region. Its halo is used only for visibility, AO, and fluid reads, and never owns output cells.
+The greedy mesher merges coplanar opaque cube faces that share direction, block ID, AO, and corner light. Transparent cube faces remain unit-sized. `meshChunkNaive` is the unmerged oracle; `meshChunkRegion` emits geometry owned by a dirty half-open region. Its halo is used only for visibility, AO, and fluid reads, and never owns output cells. One cell around a change is enough, except for kelp and seagrass: a change to the water beside or above a plant column decides whether the cells below it hold water, so the region must reach down that column.
 
 ```ts
 export const meshChunk: (

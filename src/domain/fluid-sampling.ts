@@ -199,14 +199,6 @@ const WATER_BLOCK_ID = Option.getOrThrow(blockIdOf('water'))
 const KELP_BLOCK_ID = Option.getOrThrow(blockIdOf('kelp'))
 const SEAGRASS_BLOCK_ID = Option.getOrThrow(blockIdOf('seagrass'))
 
-/** The fluid a cell holds: kelp and seagrass only grow under water, so their cell is a water source. */
-export const fluidIdOf = (blockId: BlockId): BlockId => {
-  if (blockId === KELP_BLOCK_ID || blockId === SEAGRASS_BLOCK_ID) {
-    return WATER_BLOCK_ID
-  }
-  return blockId
-}
-
 const heightForLevel = (level: number, maxLevel: number, source: boolean): number => {
   if (source) {
     return SOURCE_SURFACE_HEIGHT
@@ -248,6 +240,41 @@ type FluidBlockStateSample = {
 export type FluidPosition = readonly [lx: number, y: number, lz: number]
 
 const FLUID_MAXIMUM_LEVELS_BY_SPACE = new WeakMap<FluidSpace, Map<BlockId, number>>()
+
+export const isWaterPlant = (blockId: BlockId): boolean => blockId === KELP_BLOCK_ID || blockId === SEAGRASS_BLOCK_ID
+
+const hasWaterBeside = ({ chunk, neighbours }: FluidSpace, [lx, y, lz]: FluidPosition): boolean =>
+  FLOW_OFFSETS.some(([dx, dz]) => getBlockAcrossBoundary(chunk, neighbours, lx + dx, y, lz + dz) === WATER_BLOCK_ID)
+
+const isPlantInWater = (space: FluidSpace, [lx, plantY, lz]: FluidPosition): boolean => {
+  const { chunk, neighbours } = space
+  let y = plantY
+  while (isWaterPlant(getBlockAcrossBoundary(chunk, neighbours, lx, y, lz))) {
+    if (hasWaterBeside(space, [lx, y, lz])) {
+      return true
+    }
+    y += AXIS_POSITIVE_STEP
+  }
+  return getBlockAcrossBoundary(chunk, neighbours, lx, y, lz) === WATER_BLOCK_ID
+}
+
+/**
+ * The fluid a cell holds, given the block stored there.
+ *
+ * Kelp and seagrass take the place of the water block they grow in. Their cell
+ * counts as a water source when water touches the side of the plant column, or
+ * lies on top of it, at this cell or above. Otherwise the plant stands on land.
+ *
+ * Reads at most one cell outside the chunk, because `getBlockAcrossBoundary`
+ * answers with the border cell for anything further. A partial re-mesh keeps no
+ * more than that of a neighbour, and must find the same faces.
+ */
+export const fluidIdOf = (space: FluidSpace, position: FluidPosition, blockId: BlockId): BlockId => {
+  if (isWaterPlant(blockId) && isPlantInWater(space, position)) {
+    return WATER_BLOCK_ID
+  }
+  return blockId
+}
 
 const maximumLevelForFluidIn = (space: FluidSpace, blockId: BlockId): number => {
   let maximumLevels = FLUID_MAXIMUM_LEVELS_BY_SPACE.get(space)
@@ -414,15 +441,11 @@ const heightSamplesFor = (space: FluidSpace, view: ChunkView): Float64Array => {
 
 const heightInView = (space: FluidSpace, view: ChunkView, position: FluidPosition, wantId: BlockId): number => {
   const [lx, y, lz] = position
-  const blockId = getBlock(view, lx, y, lz)
-  if (fluidIdOf(blockId) !== wantId) {
+  if (getBlock(view, lx, y, lz) !== wantId) {
     return NO_FLUID
   }
   if (!isFluidBlock(space.context.fluids, wantId)) {
     return NO_FLUID
-  }
-  if (blockId !== wantId) {
-    return SOURCE_SURFACE_HEIGHT
   }
   const index = blockIndex(lx, y, lz, view.height)
   const heightSamples = heightSamplesFor(space, view)
@@ -498,7 +521,7 @@ const heightAcrossEdge = (space: FluidSpace, position: FluidPosition, wantId: Bl
   return heightInNeighbour(neighbours.zPos, space, [lx, y, ZERO_INDEX], wantId)
 }
 
-export const heightAcross = (space: FluidSpace, position: FluidPosition, wantId: BlockId): number => {
+const fluidBlockHeightAcross = (space: FluidSpace, position: FluidPosition, wantId: BlockId): number => {
   const [lx, , lz] = position
   const xOut = lx < ZERO_INDEX || lx >= CHUNK_SIZE
   const zOut = lz < ZERO_INDEX || lz >= CHUNK_SIZE
@@ -509,6 +532,19 @@ export const heightAcross = (space: FluidSpace, position: FluidPosition, wantId:
     return heightAcrossEdge(space, position, wantId)
   }
   return heightIn(space, position, wantId)
+}
+
+export const heightAcross = (space: FluidSpace, position: FluidPosition, wantId: BlockId): number => {
+  const height = fluidBlockHeightAcross(space, position, wantId)
+  if (height !== NO_FLUID || wantId !== WATER_BLOCK_ID) {
+    return height
+  }
+  const [lx, y, lz] = position
+  const blockId = getBlockAcrossBoundary(space.chunk, space.neighbours, lx, y, lz)
+  if (fluidIdOf(space, position, blockId) === WATER_BLOCK_ID) {
+    return SOURCE_SURFACE_HEIGHT
+  }
+  return NO_FLUID
 }
 
 const flowContributionFromNeighbour = (
@@ -579,7 +615,8 @@ export const flowAt = (sample: FluidSample): FluidFlow => {
   const view = sample.space.chunk
   const index = blockIndex(lx, y, lz, view.height)
   const fluid = fluidViewIn(sample.space, view)
-  const state = (typeof view.blockStates !== 'undefined' || typeof fluid === 'undefined')
+  const isPlant = view.blocks[index] !== sample.blockId
+  const state = (isPlant || typeof view.blockStates !== 'undefined' || typeof fluid === 'undefined')
     ? stateSampleFor(sample.space, view, index, sample.blockId)
     : null
   return {
