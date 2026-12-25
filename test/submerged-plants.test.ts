@@ -23,9 +23,9 @@ const lake = (plant: number, plantTop: number, at: number, state: State): ChunkV
     for (let lz = 0; lz < CHUNK_SIZE; lz += 1) {
       blocks[blockIndex(lx, 0, lz, HEIGHT)] = STONE
       for (let y = 1; y <= SURFACE_Y; y += 1) {
-        const planted = lx === at && lz === at && y <= plantTop
-        blocks[blockIndex(lx, y, lz, HEIGHT)] = planted ? plant : WATER
-        sources[blockIndex(lx, y, lz, HEIGHT)] = planted ? 0 : 1
+        const block = lx === at && lz === at && y <= plantTop ? plant : WATER
+        blocks[blockIndex(lx, y, lz, HEIGHT)] = block
+        sources[blockIndex(lx, y, lz, HEIGHT)] = block === WATER ? 1 : 0
       }
     }
   }
@@ -47,7 +47,12 @@ describe.each(['kelp', 'seagrass'] as const)('water around %s', (type) => {
   it.each(['none', 'fluid view', 'block states'] as const)('has no faces inside the lake (state: %s)', (state) => {
     const open = lake(WATER, SURFACE_Y, 8, state)
 
-    expect(fluidsOf(open, open).length).toBeGreaterThan(0)
+    const surface = fluidsOf(open, open).filter(({ direction }) => direction === 'yPos')
+    expect(surface).toHaveLength(CHUNK_SIZE * CHUNK_SIZE)
+    for (const { flow, vertices } of surface.filter(({ vertices: [[lx, , lz]] }) => lx > 0 && lx < 15 && lz > 0 && lz < 15)) {
+      expect(flow?.direction).toStrictEqual([0, 0])
+      expect(vertices.map(([, y]) => y)).toStrictEqual(Array.from({ length: 4 }, () => SURFACE_Y + 14 / 16))
+    }
     for (const plantTop of [1, SURFACE_Y - 1, SURFACE_Y]) {
       expect(fluidsOf(lake(plant, plantTop, 8, state), open)).toStrictEqual(fluidsOf(open, open))
     }
