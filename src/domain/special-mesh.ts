@@ -1844,14 +1844,24 @@ const wireQuad = (
   blockState: EffectiveBlockStateValues,
   light: QuadLight | undefined,
   face: Face,
-): SpecialBlockQuad => ({
-  blockId,
-  kind: 'redstoneWire',
-  vertices,
-  ...face,
-  ...lightPropertiesOf(light),
-  blockState,
-})
+  position: BlockPosition,
+): SpecialBlockQuad => {
+  const [lx, y, lz] = position
+  const uvAt = ([x, vertexY, z]: SpecialVertex): readonly [number, number] => {
+    if (face.direction === 'yPos' || face.direction === 'yNeg') return [x - lx, z - lz]
+    if (face.direction === 'xPos' || face.direction === 'xNeg') return [z - lz, vertexY - y]
+    return [x - lx, vertexY - y]
+  }
+  return {
+    blockId,
+    kind: 'redstoneWire',
+    vertices,
+    ...face,
+    uv: [uvAt(vertices[0]), uvAt(vertices[1]), uvAt(vertices[2]), uvAt(vertices[3])],
+    ...lightPropertiesOf(light),
+    blockState,
+  }
+}
 
 const meshRedstoneWireCell = (
   result: Array<SpecialBlockQuad>,
@@ -1869,7 +1879,7 @@ const meshRedstoneWireCell = (
   const addBothFaces = (bounds: BoxBounds, direction: FaceDirection): void => {
     for (const side of [direction, OPPOSITE_FACE[direction]]) {
       const face = faceOf(side)
-      result.push(wireQuad(blockId, boxVertices(face, bounds), blockState, light, face))
+      result.push(wireQuad(blockId, boxVertices(face, bounds), blockState, light, face, position))
     }
   }
   addBothFaces(wireBoundsOf(position, 'center'), 'yPos')
@@ -1924,13 +1934,15 @@ type ModelPartTexture = Readonly<{
   reverse: boolean
   span: number
   flame: boolean
+  height: number
 }>
 
-const modelTextureFor = (facing: ModelFacing, span: number, flame = false): ModelPartTexture => ({
+const modelTextureFor = (facing: ModelFacing, span: number, flame = false, height = 1): ModelPartTexture => ({
   axis: facing === 'up' || facing === 'down' ? 'y' : facing === 'east' || facing === 'west' ? 'x' : 'z',
   reverse: facing === 'down' || facing === 'west' || facing === 'north',
   span,
   flame,
+  height,
 })
 
 const modelPartAt = (
@@ -2016,7 +2028,7 @@ const modelTextureUv = (
     const along = fraction(vertex, heightAxis)
     const textureV = cap
       ? (8 - texture.span / 2 + texture.span * along) / 16
-      : texture.flame ? (10 + 4 * along) / 16 : texture.reverse ? 1 - along : along
+      : texture.flame ? (10 + 4 * along) / 16 : (texture.reverse ? 1 - along : along) * texture.height
     return [textureU, textureV]
   }
   return [uvAt(vertices[0]), uvAt(vertices[1]), uvAt(vertices[2]), uvAt(vertices[3])]
@@ -2420,7 +2432,7 @@ const redstoneTorchModelPartsOf = ({ blockId, position, state }: BlockModelBuild
     modelPartAt(position, [9.5, 7.5, 6.5], [9.5, 10.5, 9.5], ['xNeg']),
     modelPartAt(position, [6.5, 7.5, 9.5], [9.5, 10.5, 9.5], ['zNeg']),
     modelPartAt(position, [6.5, 7.5, 6.5], [6.5, 10.5, 9.5], ['xPos']),
-  ].map((part, index) => ({ ...part, texture: modelTextureFor('up', index === 0 ? 2 : 4, index !== 0) })))
+  ].map((part, index) => ({ ...part, texture: modelTextureFor('up', index === 0 ? 2 : 4, index !== 0, 10 / 16) })))
 }
 
 const redstoneWallTorchModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {
@@ -2428,7 +2440,7 @@ const redstoneWallTorchModelPartsOf = ({ blockId, position, state }: BlockModelB
   if (Result.isFailure(facing)) return Result.fail(facing.failure)
   const lit = modelBooleanStateOf(state.lit, blockId, 'lit')
   return Result.map(lit, () => wallTorchPartsOf(position, facing.success, REDSTONE_WALL_TORCH_ELEMENTS)
-    .map((part, index) => ({ ...part, texture: modelTextureFor('up', index < 6 ? 2 : 4, index >= 6) })))
+    .map((part, index) => ({ ...part, texture: modelTextureFor('up', index < 6 ? 2 : 4, index >= 6, 10 / 16) })))
 }
 
 const farmlandModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {
