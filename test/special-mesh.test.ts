@@ -344,10 +344,10 @@ const geometryFaceKeysOnPlane = (
 describe('kernel-defined special block geometry', () => {
   it.effect('maps rod and redstone torch stems to their visible texture columns', () =>
     Effect.sync(() => {
-      for (const [blockId, state, bottom] of [
-        [END_ROD, { facing: 'up' }, 64 + 1 / 16],
-        [REDSTONE_TORCH, { lit: true }, 64],
-        [REDSTONE_TORCH, { lit: false }, 64],
+      for (const [blockId, state, bottom, textureHeight] of [
+        [END_ROD, { facing: 'up' }, 64 + 1 / 16, 1],
+        [REDSTONE_TORCH, { lit: true }, 64, 10 / 16],
+        [REDSTONE_TORCH, { lit: false }, 64, 10 / 16],
       ] as const) {
         const chunk = chunkWithStates([[8, 64, 8, blockId]], [[8, 64, 8, encodeState(blockId, state)]])
         const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
@@ -355,7 +355,7 @@ describe('kernel-defined special block geometry', () => {
           const stem = quads.find((quad) => quad.direction === direction
             && quad.vertices.every(([, y]) => y >= bottom)
             && vertexBounds([quad]).maxY - vertexBounds([quad]).minY > 0.5)
-          expect(stem).toHaveProperty('uv', [[7 / 16, 0], [9 / 16, 0], [9 / 16, 1], [7 / 16, 1]])
+          expect(stem).toHaveProperty('uv', [[7 / 16, 0], [9 / 16, 0], [9 / 16, textureHeight], [7 / 16, textureHeight]])
           expect(stem).toHaveProperty('textureRole', 'side')
         }
       }
@@ -408,6 +408,33 @@ describe('kernel-defined special block geometry', () => {
           const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
           expect(quads.length).toBeGreaterThan(0)
           expect(quads.every((quad) => quad.uv?.length === 4 && quad.uv.every(([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1))).toBe(true)
+          const stems = quads.filter((quad) => vertexBounds([quad]).maxY - vertexBounds([quad]).minY > 0.5)
+          expect(stems.length).toBeGreaterThan(0)
+          for (const stem of stems) {
+            expect(new Set(stem.uv?.map(([, v]) => v))).toEqual(new Set([0, 10 / 16]))
+          }
+        }
+      }
+    }),
+  )
+
+  it.effect('maps both faces of every wire segment to block-local texture coordinates', () =>
+    Effect.sync(() => {
+      for (const direction of ['north', 'east', 'south', 'west'] as const) {
+        for (const connection of ['none', 'side', 'up'] as const) {
+          const connections = { north: 'none', east: 'none', south: 'none', west: 'none', [direction]: connection }
+          const state = { connections, power: 7 }
+          const chunk = chunkWithStates([[8, 64, 8, REDSTONE_WIRE]], [[8, 64, 8, encodeState(REDSTONE_WIRE, state)]])
+          const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+          expect(quads).toHaveLength({ none: 2, side: 4, up: 6 }[connection])
+          for (const quad of quads) {
+            const expected = quad.vertices.map(([x, y, z]) => {
+              if (quad.direction === 'yPos' || quad.direction === 'yNeg') return [x - 8, z - 8]
+              if (quad.direction === 'xPos' || quad.direction === 'xNeg') return [z - 8, y - 64]
+              return [x - 8, y - 64]
+            })
+            expect(quad.uv).toEqual(expected)
+          }
         }
       }
     }),
