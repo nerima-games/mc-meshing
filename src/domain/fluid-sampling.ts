@@ -1,8 +1,9 @@
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import {
   BlockId as KernelBlockId,
   BlockStateLevelSchema,
   FLOWING_FLUID_LEVEL,
+  blockIdOf,
   blockTypeOfId,
   type EffectiveBlockStateValues,
 } from '@nerima-games/mc-kernel'
@@ -194,6 +195,18 @@ export const isFluidBlock = (lookup: Uint16Array, blockId: BlockId): boolean => 
   return typeof entry !== 'undefined' && entry !== FLUID_LOOKUP_UNSET
 }
 
+const WATER_BLOCK_ID = Option.getOrThrow(blockIdOf('water'))
+const KELP_BLOCK_ID = Option.getOrThrow(blockIdOf('kelp'))
+const SEAGRASS_BLOCK_ID = Option.getOrThrow(blockIdOf('seagrass'))
+
+/** The fluid a cell holds: kelp and seagrass only grow under water, so their cell is a water source. */
+export const fluidIdOf = (blockId: BlockId): BlockId => {
+  if (blockId === KELP_BLOCK_ID || blockId === SEAGRASS_BLOCK_ID) {
+    return WATER_BLOCK_ID
+  }
+  return blockId
+}
+
 const heightForLevel = (level: number, maxLevel: number, source: boolean): number => {
   if (source) {
     return SOURCE_SURFACE_HEIGHT
@@ -344,6 +357,19 @@ const stateSampleFor = (
     return rememberNoFluidSample(viewSamples, index)
   }
 
+  const maximum = maximumLevelForFluidIn(space, blockId)
+  if (view.blocks[index] !== blockId) {
+    const source: FluidBlockStateSample = {
+      blockState: { level: ZERO_INDEX },
+      falling: false,
+      level: ZERO_INDEX,
+      maximum,
+      source: true,
+    }
+    viewSamples?.set(index, source)
+    return source
+  }
+
   const state = blockStateAt(view, index)
   if (Result.isFailure(state)) {
     keepFirstStateFailure(space, state.failure)
@@ -355,7 +381,6 @@ const stateSampleFor = (
     keepFirstStateFailure(space, { _tag: 'InvalidFluidBlockStateLevel', blockId, index, level: rawLevel })
     return rememberNoFluidSample(viewSamples, index)
   }
-  const maximum = maximumLevelForFluidIn(space, blockId)
   const level = Math.min(maximum, Math.ceil((rawLevel * maximum) / FLOWING_FLUID_LEVEL))
   const sample: FluidBlockStateSample = {
     blockState: state.success,
@@ -389,11 +414,15 @@ const heightSamplesFor = (space: FluidSpace, view: ChunkView): Float64Array => {
 
 const heightInView = (space: FluidSpace, view: ChunkView, position: FluidPosition, wantId: BlockId): number => {
   const [lx, y, lz] = position
-  if (getBlock(view, lx, y, lz) !== wantId) {
+  const blockId = getBlock(view, lx, y, lz)
+  if (fluidIdOf(blockId) !== wantId) {
     return NO_FLUID
   }
   if (!isFluidBlock(space.context.fluids, wantId)) {
     return NO_FLUID
+  }
+  if (blockId !== wantId) {
+    return SOURCE_SURFACE_HEIGHT
   }
   const index = blockIndex(lx, y, lz, view.height)
   const heightSamples = heightSamplesFor(space, view)

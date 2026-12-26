@@ -177,6 +177,8 @@ export type MeshLayers = {
 
 The greedy mesher merges coplanar opaque cube faces that share direction, block ID, AO, and corner light. Transparent cube faces remain unit-sized. `meshChunkNaive` is the unmerged oracle; `meshChunkRegion` emits geometry owned by a dirty half-open region. Its halo is used only for visibility, AO, and fluid reads, and never owns output cells.
 
+A cell that holds kelp or seagrass always counts as a water source, whatever is around it. mc-meshing does not check that the plant stands in water: the placement rule in mx-gameplay keeps both plants off land.
+
 ```ts
 export const meshChunk: (
   chunk: ChunkView,
