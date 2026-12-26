@@ -2030,7 +2030,7 @@ const modelTextureUv = (
   const heightAxis = cap ? crossAxes[1] : texture.axis
   const fraction = (vertex: SpecialVertex, axis: ModelAxis): number => {
     const [min, max] = MODEL_BOUNDS_RANGES[axis](bounds)
-    return min === max ? 0.5 : (vertex[MODEL_AXIS_INDEX[axis]] - min) / (max - min)
+    return (vertex[MODEL_AXIS_INDEX[axis]] - min) / (max - min)
   }
   const uvAt = (vertex: SpecialVertex): readonly [number, number] => {
     const across = fraction(vertex, widthAxis)
