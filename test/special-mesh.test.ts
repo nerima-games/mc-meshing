@@ -354,9 +354,7 @@ describe('kernel-defined special block geometry', () => {
         const stem = quads.find((quad) => quad.direction === 'zPos'
           && quad.vertices.every(([, y]) => y >= bottom)
           && vertexBounds([quad]).maxY - vertexBounds([quad]).minY > 0.5)
-        expect(stem).toBeDefined()
-        const uv = stem !== undefined && 'uv' in stem ? stem.uv : undefined
-        expect(uv).toStrictEqual([[7 / 16, 0], [9 / 16, 0], [9 / 16, 1], [7 / 16, 1]])
+        expect(stem).toHaveProperty('uv', [[7 / 16, 0], [9 / 16, 0], [9 / 16, 1], [7 / 16, 1]])
       }
     }),
   )
