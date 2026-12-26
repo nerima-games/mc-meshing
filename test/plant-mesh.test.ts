@@ -123,6 +123,21 @@ const cornersOf = (plate: CrossPlantQuad): ReadonlyArray<string> =>
   plate.vertices.map((vertex) => vertex.join(','))
 
 describe('the two plates', () => {
+  it.effect('meshes cooking stations as solid cubes', () =>
+    Effect.sync(() => {
+      const lookup = Result.getOrThrow(buildCrossPlantLookup(EMPTY_MESH_CONFIG))
+      for (const blockType of ['smoker', 'blast_furnace'] as const) {
+        const id = Option.getOrThrow(blockIdOf(blockType))
+        expect(isCrossPlant(lookup, id)).toBe(false)
+        const chunk = chunkWith([[8, 64, 8, id]])
+        for (const layers of [mesh(chunk, EMPTY_MESH_CONFIG), meshNaive(chunk, EMPTY_MESH_CONFIG)]) {
+          expect(totalQuadCount(layers)).toBe(6)
+          expect(layers.crossPlants).toHaveLength(0)
+        }
+      }
+    }),
+  )
+
   it.effect('defaults absent neighbours for direct plant meshing', () =>
     Effect.sync(() => {
       const plates = Result.getOrThrow(meshCrossPlants({
