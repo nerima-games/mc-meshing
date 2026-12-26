@@ -17,7 +17,7 @@ import {
   blockStateAt,
   getBlock,
 } from './chunk-view.js'
-import { FACES, type Face, type FaceDirection, type FaceFor, faceOf } from './faces.js'
+import { FACES, type Face, type FaceDirection, type FaceFor, type FaceRole, faceOf } from './faces.js'
 import { type RailFaceDirection, railVerticesOf } from './rail-geometry.js'
 import {
   type RailRenderKind,
@@ -1937,12 +1937,26 @@ const meshPlanarCell = (
 type ModelPart = {
   readonly bounds: BoxBounds
   readonly faces?: ReadonlyArray<FaceDirection>
+  readonly texture?: ModelPartTexture
 }
 
 type ModelPoint = readonly [x: number, y: number, z: number]
 type ModelAxis = 'x' | 'y' | 'z'
 type ModelEdge = 'min' | 'max'
 type ModelAxisRange = readonly [min: number, max: number]
+type ModelPartTexture = Readonly<{
+  axis: ModelAxis
+  reverse: boolean
+  span: number
+  flame: boolean
+}>
+
+const modelTextureFor = (facing: ModelFacing, span: number, flame = false): ModelPartTexture => ({
+  axis: facing === 'up' || facing === 'down' ? 'y' : facing === 'east' || facing === 'west' ? 'x' : 'z',
+  reverse: facing === 'down' || facing === 'west' || facing === 'north',
+  span,
+  flame,
+})
 
 const modelPartAt = (
   position: BlockPosition,
@@ -1985,6 +1999,54 @@ const MODEL_BOUNDS_RANGES: Readonly<Record<ModelAxis, (bounds: BoxBounds) => Mod
   z: (bounds) => [bounds.minZ, bounds.maxZ],
 }
 
+const MODEL_AXIS_INDEX: Readonly<Record<ModelAxis, 0 | 1 | 2>> = { x: 0, y: 1, z: 2 }
+const MODEL_CROSS_AXES: Readonly<Record<ModelAxis, readonly [ModelAxis, ModelAxis]>> = {
+  x: ['y', 'z'],
+  y: ['x', 'z'],
+  z: ['x', 'y'],
+}
+const MODEL_TEXTURE_U_REVERSED: Readonly<Record<ModelAxis, ReadonlyArray<FaceDirection>>> = {
+  x: ['yNeg', 'zPos'],
+  y: ['xPos', 'zNeg'],
+  z: ['xNeg', 'yPos'],
+}
+
+const modelTextureRole = (texture: ModelPartTexture, direction: FaceDirection): FaceRole => {
+  const face = MODEL_FACE_COVERAGE[direction]
+  if (face.normalAxis !== texture.axis) return 'side'
+  return (face.edge === 'max') !== texture.reverse ? 'top' : 'bottom'
+}
+
+const modelTextureUv = (
+  texture: ModelPartTexture,
+  bounds: BoxBounds,
+  direction: FaceDirection,
+  vertices: readonly [SpecialVertex, SpecialVertex, SpecialVertex, SpecialVertex],
+): NonNullable<SpecialBlockQuad['uv']> => {
+  const faceAxis = MODEL_FACE_COVERAGE[direction].normalAxis
+  const crossAxes = MODEL_CROSS_AXES[texture.axis]
+  const cap = faceAxis === texture.axis
+  const widthAxis = cap ? crossAxes[0] : crossAxes[0] === faceAxis ? crossAxes[1] : crossAxes[0]
+  const heightAxis = cap ? crossAxes[1] : texture.axis
+  const fraction = (vertex: SpecialVertex, axis: ModelAxis): number => {
+    const [min, max] = MODEL_BOUNDS_RANGES[axis](bounds)
+    return (vertex[MODEL_AXIS_INDEX[axis]] - min) / (max - min)
+  }
+  const uvAt = (vertex: SpecialVertex): readonly [number, number] => {
+    const across = fraction(vertex, widthAxis)
+    const reverseU = cap
+      ? (MODEL_FACE_COVERAGE[direction].edge === 'max') !== (texture.axis !== 'y')
+      : MODEL_TEXTURE_U_REVERSED[texture.axis].includes(direction) !== texture.reverse
+    const textureU = (8 - texture.span / 2 + texture.span * (reverseU ? 1 - across : across)) / 16
+    const along = fraction(vertex, heightAxis)
+    const textureV = cap
+      ? (8 - texture.span / 2 + texture.span * along) / 16
+      : texture.flame ? (10 + 4 * along) / 16 : texture.reverse ? 1 - along : along
+    return [textureU, textureV]
+  }
+  return [uvAt(vertices[0]), uvAt(vertices[1]), uvAt(vertices[2]), uvAt(vertices[3])]
+}
+
 const edgeIndexOf = (edge: ModelEdge): 0 | 1 => edge === 'min' ? 0 : 1
 
 const modelPartHasCoveredFace = (
@@ -2022,11 +2084,16 @@ const meshBlockModelParts = (
         continue
       }
       const face = faceOf(direction)
+      const vertices = boxVertices(face, part.bounds)
       result.push({
         blockId,
         kind: 'blockModel',
-        vertices: boxVertices(face, part.bounds),
+        vertices,
         ...face,
+        ...(typeof part.texture === 'undefined' ? {} : {
+          uv: modelTextureUv(part.texture, part.bounds, direction, vertices),
+          textureRole: modelTextureRole(part.texture, direction),
+        }),
         ...lightPropertiesOf(quadLightAt(chunk, neighbours, direction, lx, y, lz)),
         blockState,
       })
@@ -2378,14 +2445,15 @@ const redstoneTorchModelPartsOf = ({ blockId, position, state }: BlockModelBuild
     modelPartAt(position, [9.5, 7.5, 6.5], [9.5, 10.5, 9.5], ['xNeg']),
     modelPartAt(position, [6.5, 7.5, 9.5], [9.5, 10.5, 9.5], ['zNeg']),
     modelPartAt(position, [6.5, 7.5, 6.5], [6.5, 10.5, 9.5], ['xPos']),
-  ])
+  ].map((part, index) => ({ ...part, texture: modelTextureFor('up', index === 0 ? 2 : 4, index !== 0) })))
 }
 
 const redstoneWallTorchModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {
   const facing = horizontalFacingOf(state, blockId)
   if (Result.isFailure(facing)) return Result.fail(facing.failure)
   const lit = modelBooleanStateOf(state.lit, blockId, 'lit')
-  return Result.map(lit, () => wallTorchPartsOf(position, facing.success, REDSTONE_WALL_TORCH_ELEMENTS))
+  return Result.map(lit, () => wallTorchPartsOf(position, facing.success, REDSTONE_WALL_TORCH_ELEMENTS)
+    .map((part, index) => ({ ...part, texture: modelTextureFor('up', index < 6 ? 2 : 4, index >= 6) })))
 }
 
 const farmlandModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {
@@ -2510,7 +2578,8 @@ const END_ROD_PARTS: Readonly<Record<ModelFacing, (position: BlockPosition) => R
 
 const endRodModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {
   const facing = modelFacingOf(state, blockId)
-  return Result.map(facing, (value) => END_ROD_PARTS[value](position))
+  return Result.map(facing, (value) => END_ROD_PARTS[value](position)
+    .map((part, index) => ({ ...part, texture: modelTextureFor(value, index === 0 ? 4 : 2) })))
 }
 
 const pistonHeadModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {
