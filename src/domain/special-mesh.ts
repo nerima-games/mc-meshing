@@ -2037,12 +2037,12 @@ const modelTextureUv = (
     const reverseU = cap
       ? (MODEL_FACE_COVERAGE[direction].edge === 'max') !== (texture.axis !== 'y')
       : MODEL_TEXTURE_U_REVERSED[texture.axis].includes(direction) !== texture.reverse
-    const u = (8 - texture.span / 2 + texture.span * (reverseU ? 1 - across : across)) / 16
+    const textureU = (8 - texture.span / 2 + texture.span * (reverseU ? 1 - across : across)) / 16
     const along = fraction(vertex, heightAxis)
-    const v = cap
+    const textureV = cap
       ? (8 - texture.span / 2 + texture.span * along) / 16
       : texture.flame ? (10 + 4 * along) / 16 : texture.reverse ? 1 - along : along
-    return [u, v]
+    return [textureU, textureV]
   }
   return [uvAt(vertices[0]), uvAt(vertices[1]), uvAt(vertices[2]), uvAt(vertices[3])]
 }
