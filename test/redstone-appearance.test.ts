@@ -1,5 +1,5 @@
 import { describe, expect, it } from './effect-test.js'
-import { BLOCK_IDS, blockTypeOfId, chunkCoord, ChunkAxis, encodeBlockState } from '@nerima-games/mc-kernel'
+import { BLOCK_IDS, blockTypeOfId, chunkCoord, ChunkAxis as chunkAxis, encodeBlockState } from '@nerima-games/mc-kernel'
 import { Effect, Option, Result } from 'effect'
 import { BLOCKS_PER_CHUNK, CHUNK_HEIGHT, blockIndex } from '../src/domain/chunk-view'
 import { meshSpecialBlocks, SPECIAL_BLOCK_LOOKUP } from '../src/domain/special-mesh'
@@ -20,7 +20,7 @@ describe('redstone wire appearance', () => {
       }))
       const quads = Result.getOrThrow(meshSpecialBlocks(
         Result.getOrThrow(SPECIAL_BLOCK_LOOKUP),
-        { blocks, blockStates, coord: chunkCoord(ChunkAxis(0), ChunkAxis(0)), height: CHUNK_HEIGHT },
+        { blocks, blockStates, coord: chunkCoord(chunkAxis(0), chunkAxis(0)), height: CHUNK_HEIGHT },
         {}, CHUNK_HEIGHT,
       ))
       expect(quads.some((quad) => quad.kind === 'redstoneWire' && quad.direction === 'yNeg')).toBe(true)
@@ -43,7 +43,7 @@ describe('redstone wire appearance', () => {
         }))
         const quads = Result.getOrThrow(meshSpecialBlocks(
           Result.getOrThrow(SPECIAL_BLOCK_LOOKUP),
-          { blocks, blockStates, coord: chunkCoord(ChunkAxis(0), ChunkAxis(0)), height: CHUNK_HEIGHT },
+          { blocks, blockStates, coord: chunkCoord(chunkAxis(0), chunkAxis(0)), height: CHUNK_HEIGHT },
           {}, CHUNK_HEIGHT,
         ))
         expect(quads.filter((quad) => quad.direction === 'yPos')).toHaveLength(2)
