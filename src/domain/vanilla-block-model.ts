@@ -16,6 +16,8 @@ export type UnclassifiedVanillaBlockType = {
 }
 
 const EXPLICIT_CUBE_BLOCK_TYPE_NAMES = [
+  'acacia_leaves',
+  'acacia_log',
   'amethyst_block',
   'andesite',
   'bedrock',
@@ -58,6 +60,8 @@ const EXPLICIT_CUBE_BLOCK_TYPE_NAMES = [
   'ice',
   'iron_block',
   'iron_ore',
+  'jungle_leaves',
+  'jungle_log',
   'lapis_block',
   'lapis_ore',
   'nether_brick',
@@ -80,6 +84,8 @@ const EXPLICIT_CUBE_BLOCK_TYPE_NAMES = [
   'smooth_basalt',
   'soul_sand',
   'soul_soil',
+  'spruce_leaves',
+  'spruce_log',
   'stone',
   'tnt',
 ] as const satisfies ReadonlyArray<BlockType>

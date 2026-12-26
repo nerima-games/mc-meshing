@@ -176,8 +176,8 @@ importers:
   .:
     dependencies:
       '@nerima-games/mc-kernel':
-        specifier: 0.24.0
-        version: 0.24.0
+        specifier: 0.25.0
+        version: 0.25.0
       effect:
         specifier: 4.0.5
         version: 4.0.5
@@ -516,8 +516,8 @@ packages:
       '@emnapi/core': ^1.7.1 || ^2.0.0-alpha.4
       '@emnapi/runtime': ^1.7.1 || ^2.0.0-alpha.4
 
-  '@nerima-games/mc-kernel@0.24.0':
-    resolution: {integrity: sha512-MGt2MLR7AgQcmSNJBiCq7XeK8CSQ7J4Xp6RGrMC7uRrvkNnArpWPCy4N7G5p6FGQAlU4PlnVOvOy8MpQjjNy+Q==, tarball: https://npm.pkg.github.com/download/@nerima-games/mc-kernel/0.24.0/13198e72cdb116c43093df6eaee03b2364e61692}
+  '@nerima-games/mc-kernel@0.25.0':
+    resolution: {integrity: sha512-bO12aKQMrZIDMnD8VQ8TNtgwD3K+fanZP/2FJqrjom4INc/xok+qsVuIXwO1AqgvNkX6fpHpLTqXOnM9hFBlVA==, tarball: https://npm.pkg.github.com/download/@nerima-games/mc-kernel/0.25.0/8102959449f93e978f59dade319eb346959daeca}
     engines: {node: '>=24.0.0', pnpm: '>=11.24.0'}
 
   '@oxc-parser/binding-android-arm-eabi@0.154.0':
@@ -1652,7 +1652,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@nerima-games/mc-kernel@0.24.0':
+  '@nerima-games/mc-kernel@0.25.0':
     dependencies:
       effect: 4.0.5
 

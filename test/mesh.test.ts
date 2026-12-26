@@ -186,6 +186,17 @@ const CONFIG: MeshConfig = {
 const positionOf = (quad: Quad): string => `${quad.lx},${quad.y},${quad.lz}`
 
 describe('block state in cube output', () => {
+  for (const name of ['spruce_log', 'spruce_leaves', 'jungle_log', 'jungle_leaves', 'acacia_log', 'acacia_leaves'] as const) {
+    it.effect(`meshes an isolated ${name} as a cube`, () =>
+      Effect.sync(() => {
+        const id = Option.getOrThrow(blockIdOf(name))
+        const quads = everyQuad(meshChunk(chunkWith([[8, 64, 8, id]]), {}, EMPTY_MESH_CONFIG))
+        expect(quads).toHaveLength(6)
+        expect(quads.every((quad) => quad.blockId === id)).toBe(true)
+      }),
+    )
+  }
+
   it.effect('selects the effective default model state when the chunk omits the state array', () =>
     Effect.sync(() => {
       const quads = everyQuad(meshChunk(chunkWith([[8, 64, 8, OAK_LOG]]), {}, EMPTY_MESH_CONFIG))
