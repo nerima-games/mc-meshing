@@ -1,5 +1,11 @@
 # @nerima-games/mc-meshing
 
+## 0.7.6
+
+### Patch Changes
+
+- Classify smokers and blast furnaces as solid cubes.
+
 ## 0.7.5
 
 ### Patch Changes
