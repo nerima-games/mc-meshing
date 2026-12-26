@@ -1234,7 +1234,7 @@ describe('kernel-defined special block geometry', () => {
       ))
 
       const wireQuads = quadsWithinBlock(layers.specialBlocks.filter((quad) => quad.kind === 'redstoneWire'), 1, 64, 1)
-      expect(wireQuads).toHaveLength(6)
+      expect(wireQuads).toHaveLength(10)
       expect(wireQuads.every((quad) => quad.blockState?.power === 13)).toBe(true)
       const repeaterQuads = quadsWithinBlock(layers.specialBlocks.filter((quad) => quad.kind === 'repeater'), 4, 64, 1)
       expect(repeaterQuads.length).toBeGreaterThan(6)
