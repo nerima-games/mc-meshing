@@ -342,6 +342,25 @@ const geometryFaceKeysOnPlane = (
   .sort()
 
 describe('kernel-defined special block geometry', () => {
+  it.effect('maps rod and redstone torch stems to their visible texture columns', () =>
+    Effect.sync(() => {
+      for (const [blockId, state, bottom] of [
+        [END_ROD, { facing: 'up' }, 64 + 1 / 16],
+        [REDSTONE_TORCH, { lit: true }, 64],
+        [REDSTONE_TORCH, { lit: false }, 64],
+      ] as const) {
+        const chunk = chunkWithStates([[8, 64, 8, blockId]], [[8, 64, 8, encodeState(blockId, state)]])
+        const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+        const stem = quads.find((quad) => quad.direction === 'zPos'
+          && quad.vertices.every(([, y]) => y >= bottom)
+          && vertexBounds([quad]).maxY - vertexBounds([quad]).minY > 0.5)
+        expect(stem).toBeDefined()
+        const uv = stem !== undefined && 'uv' in stem ? stem.uv : undefined
+        expect(uv).toStrictEqual([[7 / 16, 0], [9 / 16, 0], [9 / 16, 1], [7 / 16, 1]])
+      }
+    }),
+  )
+
   it.effect('derives every supported non-cube kind from mc-kernel', () =>
     Effect.sync(() => {
       expect(Result.getOrThrow(blockIdsWithRenderKind('cactus'))).toContain(CACTUS)
