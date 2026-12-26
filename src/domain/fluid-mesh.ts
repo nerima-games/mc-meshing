@@ -19,9 +19,9 @@ import {
   flowAt,
   fluidIdOf,
   heightAcross,
+  heightIn,
   hidesFluidFace,
   isFluidBlock,
-  isWaterPlant,
   validateFluidViews,
 } from './fluid-sampling.js'
 import { type FluidQuad, NO_FLUID_QUADS } from './fluid-types.js'
@@ -257,7 +257,7 @@ const pushTopFace = (
   const { chunk, neighbours, context } = space
   const [lx, y, lz] = position
   const aboveId = getBlockAcrossBoundary(chunk, neighbours, lx, y + CELL_SPAN, lz)
-  if (hidesFluidFace(context, aboveId) || isFluidBlock(context.fluids, fluidIdOf(space, [lx, y + CELL_SPAN, lz], aboveId))) {
+  if (hidesFluidFace(context, aboveId) || isFluidBlock(context.fluids, fluidIdOf(aboveId))) {
     return
   }
   const [y00, y01, y11, y10] = corners
@@ -309,7 +309,7 @@ const meshFluidCell = (
       ? { blockState: blockStateIn(space, position, blockId) }
       : {}),
     corners: topPatchCorners(space, position, blockId),
-    here: heightAcross(space, position, blockId),
+    here: heightIn(space, position, blockId),
     position,
     space,
   }
@@ -320,18 +320,6 @@ const meshFluidCell = (
   pushSide(quads, cell, 'xNeg')
   pushSide(quads, cell, 'zPos')
   pushSide(quads, cell, 'zNeg')
-}
-
-const meshFluidOrPlantCell = (
-  quads: Array<FluidQuad>,
-  space: FluidSpace,
-  position: FluidPosition,
-  stored: BlockId,
-): void => {
-  const blockId = fluidIdOf(space, position, stored)
-  if (isFluidBlock(space.context.fluids, blockId)) {
-    meshFluidCell(quads, space, position, blockId)
-  }
 }
 
 /**
@@ -368,9 +356,9 @@ const meshFluidCellsInBounds = (
   for (let lx = minX; lx < maxX; lx += LOOP_STEP) {
     for (let y = minY; y < Math.min(yLimit, maxY); y += LOOP_STEP) {
       for (let lz = minZ; lz < maxZ; lz += LOOP_STEP) {
-        const stored = getBlock(chunk, lx, y, lz)
-        if (isFluidBlock(fluids, stored) || isWaterPlant(stored)) {
-          meshFluidOrPlantCell(quads, space, [lx, y, lz], stored)
+        const blockId = fluidIdOf(getBlock(chunk, lx, y, lz))
+        if (isFluidBlock(fluids, blockId)) {
+          meshFluidCell(quads, space, [lx, y, lz], blockId)
         }
       }
     }

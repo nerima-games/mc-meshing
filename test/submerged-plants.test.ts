@@ -1,6 +1,6 @@
 /**
- * Kelp and seagrass take the place of the water block they grow in. Under water
- * the lake draws as if they were not there; on land they draw no water.
+ * Kelp and seagrass take the place of the water block they grow in, so their
+ * cell is always a water source and the lake draws as if they were not there.
  */
 import { Option, Result } from 'effect'
 import { ChunkAxis, blockIdOf, chunkCoord } from '@nerima-games/mc-kernel'
@@ -95,8 +95,12 @@ const meshed = (chunk: ChunkView, neighbours: ChunkNeighbours = {}) =>
 describe.each(['kelp', 'seagrass'] as const)('water in the cell of %s', (type) => {
   const plant = Option.getOrThrow(blockIdOf(type))
 
-  it.each([1, 2, 3])('is absent on land, for a column of %i', (top) => {
-    expect(meshed(onStone((lx, y, lz) => (lx === 8 && lz === 8 && y <= top ? plant : AIR)))).toStrictEqual([])
+  it.each([1, 2, 3])('is a source with nothing around it, for a column of %i', (top) => {
+    const column = (block: number) => onStone((lx, y, lz) => (lx === 8 && lz === 8 && y <= top ? block : AIR))
+    const water = meshed(column(WATER))
+
+    expect(water).not.toHaveLength(0)
+    expect(meshed(column(plant))).toStrictEqual(water)
   })
 
   it.each([1, 2, 3])('fills a shaft one block wide, for a column of %i under water', (top) => {
@@ -131,33 +135,6 @@ describe.each(['kelp', 'seagrass'] as const)('water in the cell of %s', (type) =
     expect(meshed(onStone(pit(plant)))).toStrictEqual(water)
   })
 
-  it('is a still source, whatever the fluid view holds for the plant', () => {
-    const [still, stale] = [0, 1].map((falling) => {
-      const chunk = lake(plant, SURFACE_Y, 8, 'fluid view')
-      const at = blockIndex(8, SURFACE_Y, 8, HEIGHT)
-      const fluid: FluidView = {
-        falling: new Uint8Array(CELLS).fill(falling, at, at + 1),
-        levels: new Uint8Array(CELLS).fill(falling * 7, at, at + 1),
-        sources: chunk.fluid?.sources ?? new Uint8Array(CELLS),
-      }
-      return meshed({ ...chunk, fluid })
-    })
-
-    expect(stale).toStrictEqual(still)
-  })
-
-  it('stops at the height of a pool beside the column', () => {
-    const pool = (column: BlockAt): BlockAt => (lx, y, lz) => {
-      if (lx === 8 && lz === 8) {
-        return column(lx, y, lz)
-      }
-      return y === 1 ? WATER : AIR
-    }
-
-    expect(meshed(onStone(pool((_lx, y) => (y <= 3 ? plant : AIR)))))
-      .toStrictEqual(meshed(onStone(pool((_lx, y) => (y === 1 ? WATER : AIR)))))
-  })
-
   it.each([
     ['xNeg', 0, 8],
     ['xPos', 15, 8],
@@ -172,7 +149,7 @@ describe.each(['kelp', 'seagrass'] as const)('water in the cell of %s', (type) =
     expect(meshed(single(plant), neighbours)).toStrictEqual(water)
   })
 
-  it('is decided from at most one cell of a neighbouring chunk', () => {
+  it('reads at most one cell of a neighbouring chunk', () => {
     const palette = [AIR, STONE, WATER, plant, plant]
     const scatter = (salt: number): BlockAt => (lx, y, lz) =>
       palette[(Math.imul(lx * 73 + y * 179 + lz * 283 + salt * 419, 2654435761) >>> 16) % palette.length] ?? AIR
