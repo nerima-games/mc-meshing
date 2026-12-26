@@ -102,7 +102,7 @@ const LEVER_HANDLE_LENGTH = UNIT_SIZE / 4
 const LADDER_THICKNESS = UNIT_SIZE / BLOCK_MODEL_SUBDIVISIONS
 const WIRE_WIDTH = UNIT_SIZE / 4
 const WIRE_EDGE_INSET = WIRE_WIDTH / 2
-const WIRE_HEIGHT = UNIT_SIZE / BLOCK_MODEL_SUBDIVISIONS
+const WIRE_HEIGHT = UNIT_SIZE / (BLOCK_MODEL_SUBDIVISIONS * 4)
 const TORCH_BASE_INSET = UNIT_SIZE / 4
 const TORCH_DELAY_STEP = UNIT_SIZE / 8
 const WALL_BUTTON_CENTER = UNIT_SIZE / 2
@@ -1815,53 +1815,21 @@ const wireBoundsOf = (
   return { minX: lx + maxInset, maxX: lx + UNIT_SIZE, minY: top, maxY: top, minZ: lz + minInset, maxZ: lz + maxInset }
 }
 
-type UpWireVertices = readonly [SpecialVertex, SpecialVertex, SpecialVertex, SpecialVertex]
-type UpWireVertexFactory = (
-  lx: number,
-  lz: number,
-  minInset: number,
-  maxInset: number,
-  low: number,
-  high: number,
-) => UpWireVertices
-
-const UP_WIRE_VERTEX_FACTORIES: Readonly<Record<HorizontalConnection, UpWireVertexFactory>> = {
-  north: (lx, lz, minInset, maxInset, low, high) => [
-    [lx + maxInset, low, lz + minInset],
-    [lx + maxInset, high, lz],
-    [lx + minInset, high, lz],
-    [lx + minInset, low, lz + minInset],
-  ],
-  east: (lx, lz, minInset, maxInset, low, high) => [
-    [lx + maxInset, low, lz + maxInset],
-    [lx + UNIT_SIZE, high, lz + maxInset],
-    [lx + UNIT_SIZE, high, lz + minInset],
-    [lx + maxInset, low, lz + minInset],
-  ],
-  south: (lx, lz, minInset, maxInset, low, high) => [
-    [lx + minInset, low, lz + maxInset],
-    [lx + minInset, high, lz + UNIT_SIZE],
-    [lx + maxInset, high, lz + UNIT_SIZE],
-    [lx + maxInset, low, lz + maxInset],
-  ],
-  west: (lx, lz, minInset, maxInset, low, high) => [
-    [lx + minInset, low, lz + minInset],
-    [lx, high, lz + minInset],
-    [lx, high, lz + maxInset],
-    [lx + minInset, low, lz + maxInset],
-  ],
-}
-
-const upWireVerticesOf = (
+const upWireBoundsOf = (
   position: BlockPosition,
   direction: HorizontalConnection,
-): UpWireVertices => {
+): BoxBounds => {
   const [lx, y, lz] = position
   const minInset = UNIT_SIZE / 2 - WIRE_EDGE_INSET
   const maxInset = UNIT_SIZE / 2 + WIRE_EDGE_INSET
-  const low = y + WIRE_HEIGHT
-  const high = y + UNIT_SIZE + WIRE_HEIGHT
-  return UP_WIRE_VERTEX_FACTORIES[direction](lx, lz, minInset, maxInset, low, high)
+  const minY = y + WIRE_HEIGHT
+  const maxY = y + UNIT_SIZE
+  if (direction === 'north' || direction === 'south') {
+    const z = lz + (direction === 'north' ? WIRE_HEIGHT : UNIT_SIZE - WIRE_HEIGHT)
+    return { minX: lx + minInset, maxX: lx + maxInset, minY, maxY, minZ: z, maxZ: z }
+  }
+  const x = lx + (direction === 'west' ? WIRE_HEIGHT : UNIT_SIZE - WIRE_HEIGHT)
+  return { minX: x, maxX: x, minY, maxY, minZ: lz + minInset, maxZ: lz + maxInset }
 }
 
 const wireQuad = (
@@ -1869,11 +1837,12 @@ const wireQuad = (
   vertices: readonly [SpecialVertex, SpecialVertex, SpecialVertex, SpecialVertex],
   blockState: EffectiveBlockStateValues,
   light: QuadLight | undefined,
+  face: Face,
 ): SpecialBlockQuad => ({
   blockId,
   kind: 'redstoneWire',
   vertices,
-  ...TOP_FACE,
+  ...face,
   ...lightPropertiesOf(light),
   blockState,
 })
@@ -1891,8 +1860,13 @@ const meshRedstoneWireCell = (
     return Result.fail(connections.failure)
   }
   const light = quadLightAt(chunk, neighbours, 'yPos', ...position)
-  const centerBounds = wireBoundsOf(position, 'center')
-  result.push(wireQuad(blockId, boxVertices(TOP_FACE, centerBounds), blockState, light))
+  const addBothFaces = (bounds: BoxBounds, direction: FaceDirection): void => {
+    for (const side of [direction, OPPOSITE_FACE[direction]]) {
+      const face = faceOf(side)
+      result.push(wireQuad(blockId, boxVertices(face, bounds), blockState, light, face))
+    }
+  }
+  addBothFaces(wireBoundsOf(position, 'center'), 'yPos')
   for (const direction of WIRE_DIRECTIONS) {
     const connection = connections.success[direction]
     if (connection !== 'none' && connection !== 'side' && connection !== 'up') {
@@ -1901,9 +1875,10 @@ const meshRedstoneWireCell = (
     if (connection === 'none') {
       continue
     }
-    const bounds = wireBoundsOf(position, direction)
-    const vertices = connection === 'up' ? upWireVerticesOf(position, direction) : boxVertices(TOP_FACE, bounds)
-    result.push(wireQuad(blockId, vertices, blockState, light))
+    addBothFaces(wireBoundsOf(position, direction), 'yPos')
+    if (connection === 'up') {
+      addBothFaces(upWireBoundsOf(position, direction), direction === 'north' || direction === 'south' ? 'zNeg' : 'xNeg')
+    }
   }
   return Result.void
 }

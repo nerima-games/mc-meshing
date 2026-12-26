@@ -1066,13 +1066,13 @@ describe('kernel-defined special block geometry', () => {
         expect(sortedVertexKey(bottom?.vertices ?? [])).toBe(sortedVertexKey(expectedVertices))
       }
 
-      const connectionQuadCounts = { none: 1, side: 2, up: 2 } as const
+      const connectionQuadCounts = { none: 2, side: 4, up: 6 } as const
       for (const { record, connection } of wireRecords) {
         const wireQuads = quadsAt(record)
         expect(wireQuads).toHaveLength(connectionQuadCounts[connection])
         expect(wireQuads.every((quad) => quad.kind === 'redstoneWire' && quad.blockState?.power === 7)).toBe(true)
         if (connection === 'up') {
-          expect(wireQuads.some((quad) => quad.vertices.some(([, y]) => y > 64 + 1))).toBe(true)
+          expect(wireQuads.some((quad) => quad.vertices.some(([, y]) => y === 64 + 1))).toBe(true)
         }
       }
     }),
@@ -1234,7 +1234,7 @@ describe('kernel-defined special block geometry', () => {
       ))
 
       const wireQuads = quadsWithinBlock(layers.specialBlocks.filter((quad) => quad.kind === 'redstoneWire'), 1, 64, 1)
-      expect(wireQuads).toHaveLength(3)
+      expect(wireQuads).toHaveLength(10)
       expect(wireQuads.every((quad) => quad.blockState?.power === 13)).toBe(true)
       const repeaterQuads = quadsWithinBlock(layers.specialBlocks.filter((quad) => quad.kind === 'repeater'), 4, 64, 1)
       expect(repeaterQuads.length).toBeGreaterThan(6)
