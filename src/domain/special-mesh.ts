@@ -1353,27 +1353,33 @@ const poweredDepthOf = (powered: boolean): number =>
 
 const buttonPlateBoundsOf = (
   position: BlockPosition,
+  facing: HorizontalFacing,
   face: 'floor' | 'ceiling',
   depth: number,
 ): BoxBounds => {
   const [lx, y, lz] = position
+  const xLong = facing === 'north' || facing === 'south'
+  const minX = xLong ? 5 / 16 : WALL_BUTTON_MIN_Y
+  const maxX = xLong ? 11 / 16 : WALL_BUTTON_MAX_Y
+  const minZ = xLong ? WALL_BUTTON_MIN_Y : 5 / 16
+  const maxZ = xLong ? WALL_BUTTON_MAX_Y : 11 / 16
   if (face === 'floor') {
     return {
-      minX: lx + WALL_BUTTON_MIN_Y,
-      maxX: lx + WALL_BUTTON_MAX_Y,
+      minX: lx + minX,
+      maxX: lx + maxX,
       minY: y,
       maxY: y + depth,
-      minZ: lz + WALL_BUTTON_MIN_Y,
-      maxZ: lz + WALL_BUTTON_MAX_Y,
+      minZ: lz + minZ,
+      maxZ: lz + maxZ,
     }
   }
   return {
-    minX: lx + WALL_BUTTON_MIN_Y,
-    maxX: lx + WALL_BUTTON_MAX_Y,
+    minX: lx + minX,
+    maxX: lx + maxX,
     minY: y + UNIT_SIZE - depth,
     maxY: y + UNIT_SIZE,
-    minZ: lz + WALL_BUTTON_MIN_Y,
-    maxZ: lz + WALL_BUTTON_MAX_Y,
+    minZ: lz + minZ,
+    maxZ: lz + maxZ,
   }
 }
 
@@ -1382,15 +1388,15 @@ const buttonWallBoundsOf = (position: BlockPosition, facing: HorizontalFacing, d
   const minY = y + WALL_BUTTON_MIN_Y
   const maxY = y + WALL_BUTTON_MAX_Y
   if (facing === 'west') {
-    return { minX: lx, maxX: lx + depth, minY, maxY, minZ: lz + WALL_BUTTON_MIN_Y, maxZ: lz + WALL_BUTTON_MAX_Y }
+    return { minX: lx, maxX: lx + depth, minY, maxY, minZ: lz + 5 / 16, maxZ: lz + 11 / 16 }
   }
   if (facing === 'east') {
-    return { minX: lx + UNIT_SIZE - depth, maxX: lx + UNIT_SIZE, minY, maxY, minZ: lz + WALL_BUTTON_MIN_Y, maxZ: lz + WALL_BUTTON_MAX_Y }
+    return { minX: lx + UNIT_SIZE - depth, maxX: lx + UNIT_SIZE, minY, maxY, minZ: lz + 5 / 16, maxZ: lz + 11 / 16 }
   }
   if (facing === 'north') {
-    return { minX: lx + WALL_BUTTON_MIN_Y, maxX: lx + WALL_BUTTON_MAX_Y, minY, maxY, minZ: lz, maxZ: lz + depth }
+    return { minX: lx + 5 / 16, maxX: lx + 11 / 16, minY, maxY, minZ: lz, maxZ: lz + depth }
   }
-  return { minX: lx + WALL_BUTTON_MIN_Y, maxX: lx + WALL_BUTTON_MAX_Y, minY, maxY, minZ: lz + UNIT_SIZE - depth, maxZ: lz + UNIT_SIZE }
+  return { minX: lx + 5 / 16, maxX: lx + 11 / 16, minY, maxY, minZ: lz + UNIT_SIZE - depth, maxZ: lz + UNIT_SIZE }
 }
 
 const buttonBoundsOf = (
@@ -1400,7 +1406,7 @@ const buttonBoundsOf = (
   depth: number,
 ): BoxBounds => face === 'wall'
   ? buttonWallBoundsOf(position, facing, depth)
-  : buttonPlateBoundsOf(position, face, depth)
+  : buttonPlateBoundsOf(position, facing, face, depth)
 
 const meshStoneButtonCell = (
   result: Array<SpecialBlockQuad>,
@@ -2366,7 +2372,12 @@ const redstoneTorchModelPartsOf = ({ blockId, position, state }: BlockModelBuild
   const lit = modelBooleanStateOf(state.lit, blockId, 'lit')
   return Result.map(lit, () => [
     ...standingTorchPartsOf(position),
-    modelPartAt(position, [6.5, 7.5, 6.5], [9.5, 10.5, 9.5]),
+    modelPartAt(position, [6.5, 7.5, 6.5], [9.5, 7.5, 9.5], ['yPos']),
+    modelPartAt(position, [6.5, 10.5, 6.5], [9.5, 10.5, 9.5], ['yNeg']),
+    modelPartAt(position, [6.5, 7.5, 6.5], [9.5, 10.5, 6.5], ['zPos']),
+    modelPartAt(position, [9.5, 7.5, 6.5], [9.5, 10.5, 9.5], ['xNeg']),
+    modelPartAt(position, [6.5, 7.5, 9.5], [9.5, 10.5, 9.5], ['zNeg']),
+    modelPartAt(position, [6.5, 7.5, 6.5], [6.5, 10.5, 9.5], ['xPos']),
   ])
 }
 
@@ -2489,12 +2500,12 @@ const endPortalFrameModelPartsOf = ({ blockId, position, state }: BlockModelBuil
 }
 
 const END_ROD_PARTS: Readonly<Record<ModelFacing, (position: BlockPosition) => ReadonlyArray<ModelPart>>> = {
-  up: (position) => [modelPartAt(position, [7, 0, 7], [9, 16, 9])],
-  down: (position) => [modelPartAt(position, [7, 0, 7], [9, 16, 9])],
-  east: (position) => [modelPartAt(position, [0, 7, 7], [16, 9, 9])],
-  west: (position) => [modelPartAt(position, [0, 7, 7], [16, 9, 9])],
-  north: (position) => [modelPartAt(position, [7, 7, 0], [9, 9, 16])],
-  south: (position) => [modelPartAt(position, [7, 7, 0], [9, 9, 16])],
+  up: (position) => [modelPartAt(position, [6, 0, 6], [10, 1, 10]), modelPartAt(position, [7, 1, 7], [9, 16, 9])],
+  down: (position) => [modelPartAt(position, [6, 15, 6], [10, 16, 10]), modelPartAt(position, [7, 0, 7], [9, 15, 9])],
+  east: (position) => [modelPartAt(position, [0, 6, 6], [1, 10, 10]), modelPartAt(position, [1, 7, 7], [16, 9, 9])],
+  west: (position) => [modelPartAt(position, [15, 6, 6], [16, 10, 10]), modelPartAt(position, [0, 7, 7], [15, 9, 9])],
+  north: (position) => [modelPartAt(position, [6, 6, 15], [10, 10, 16]), modelPartAt(position, [7, 7, 0], [9, 9, 15])],
+  south: (position) => [modelPartAt(position, [6, 6, 0], [10, 10, 1]), modelPartAt(position, [7, 7, 1], [9, 9, 16])],
 }
 
 const endRodModelPartsOf = ({ blockId, position, state }: BlockModelBuildContext): Result.Result<ReadonlyArray<ModelPart>, SpecialMeshFailure> => {

@@ -547,6 +547,64 @@ describe('kernel-defined special block geometry', () => {
     }),
   )
 
+  it.effect('renders the end rod base in its upward orientation', () =>
+    Effect.sync(() => {
+      const quads = Result.getOrThrow(meshSpecialBlocks(
+        SPECIAL_LOOKUP,
+        chunkWithStates([[8, 64, 8, END_ROD]], [[8, 64, 8, encodeState(END_ROD, { facing: 'up' })]]),
+        {}, CHUNK_HEIGHT,
+      ))
+      const base = quads.filter((quad) => quad.direction === 'yNeg' && quad.vertices.every(([, y]) => y === 64))
+      expect(vertexBounds(base)).toStrictEqual({ minX: 8 + 6 / 16, maxX: 8 + 10 / 16, minY: 64, maxY: 64, minZ: 8 + 6 / 16, maxZ: 8 + 10 / 16 })
+    }),
+  )
+
+  it.effect('renders the floor button with its six by four footprint', () =>
+    Effect.sync(() => {
+      const quads = Result.getOrThrow(meshSpecialBlocks(
+        SPECIAL_LOOKUP,
+        chunkWithStates([[8, 64, 8, STONE_BUTTON]], [[8, 64, 8, encodeState(STONE_BUTTON, { facing: 'north', face: 'floor', powered: false })]]),
+        {}, CHUNK_HEIGHT,
+      ))
+      expect(vertexBounds(quads)).toStrictEqual({ minX: 8 + 5 / 16, maxX: 8 + 11 / 16, minY: 64, maxY: 64 + 2 / 16, minZ: 8 + 6 / 16, maxZ: 8 + 10 / 16 })
+    }),
+  )
+
+  it.effect('places the end rod base opposite its facing', () =>
+    Effect.sync(() => {
+      const cases = [
+        { facing: 'up', direction: 'yNeg', axis: 1, plane: 64 },
+        { facing: 'down', direction: 'yPos', axis: 1, plane: 65 },
+        { facing: 'east', direction: 'xNeg', axis: 0, plane: 8 },
+        { facing: 'west', direction: 'xPos', axis: 0, plane: 9 },
+        { facing: 'north', direction: 'zPos', axis: 2, plane: 9 },
+        { facing: 'south', direction: 'zNeg', axis: 2, plane: 8 },
+      ] as const
+      for (const { facing, direction, axis, plane } of cases) {
+        const quads = Result.getOrThrow(meshSpecialBlocks(
+          SPECIAL_LOOKUP,
+          chunkWithStates([[8, 64, 8, END_ROD]], [[8, 64, 8, encodeState(END_ROD, { facing })]]),
+          {}, CHUNK_HEIGHT,
+        ))
+        const face = quads.filter((quad) => quad.direction === direction && quad.vertices.every((vertex) => vertex[axis] === plane))
+        const bounds = vertexBounds(face)
+        const spans = [bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, bounds.maxZ - bounds.minZ].sort()
+        expect(spans, facing).toStrictEqual([0, 4 / 16, 4 / 16])
+      }
+    }),
+  )
+
+  it.effect('renders the inward-facing lower redstone torch particle plane', () =>
+    Effect.sync(() => {
+      const quads = Result.getOrThrow(meshSpecialBlocks(
+        SPECIAL_LOOKUP,
+        chunkWithStates([[8, 64, 8, REDSTONE_TORCH]], [[8, 64, 8, encodeState(REDSTONE_TORCH, { lit: true })]]),
+        {}, CHUNK_HEIGHT,
+      ))
+      expect(quads.some((quad) => quad.direction === 'yPos' && quad.vertices.every(([, y]) => y === 64 + 7.5 / 16))).toBe(true)
+    }),
+  )
+
   it.effect('covers special model states and independently specified model bounds', () =>
     Effect.sync(() => {
       const modelAt = (blockId: BlockId, state?: Readonly<Record<string, unknown>>) => {
@@ -773,12 +831,12 @@ describe('kernel-defined special block geometry', () => {
       ])
 
       const rodBoundsByFacing = {
-        up: { minX: 8 + 7 / 16, maxX: 8 + 9 / 16, minY: 64, maxY: 65, minZ: 8 + 7 / 16, maxZ: 8 + 9 / 16 },
-        down: { minX: 8 + 7 / 16, maxX: 8 + 9 / 16, minY: 64, maxY: 65, minZ: 8 + 7 / 16, maxZ: 8 + 9 / 16 },
-        north: { minX: 8 + 7 / 16, maxX: 8 + 9 / 16, minY: 64 + 7 / 16, maxY: 64 + 9 / 16, minZ: 8, maxZ: 9 },
-        south: { minX: 8 + 7 / 16, maxX: 8 + 9 / 16, minY: 64 + 7 / 16, maxY: 64 + 9 / 16, minZ: 8, maxZ: 9 },
-        east: { minX: 8, maxX: 9, minY: 64 + 7 / 16, maxY: 64 + 9 / 16, minZ: 8 + 7 / 16, maxZ: 8 + 9 / 16 },
-        west: { minX: 8, maxX: 9, minY: 64 + 7 / 16, maxY: 64 + 9 / 16, minZ: 8 + 7 / 16, maxZ: 8 + 9 / 16 },
+        up: { minX: 8 + 6 / 16, maxX: 8 + 10 / 16, minY: 64, maxY: 65, minZ: 8 + 6 / 16, maxZ: 8 + 10 / 16 },
+        down: { minX: 8 + 6 / 16, maxX: 8 + 10 / 16, minY: 64, maxY: 65, minZ: 8 + 6 / 16, maxZ: 8 + 10 / 16 },
+        north: { minX: 8 + 6 / 16, maxX: 8 + 10 / 16, minY: 64 + 6 / 16, maxY: 64 + 10 / 16, minZ: 8, maxZ: 9 },
+        south: { minX: 8 + 6 / 16, maxX: 8 + 10 / 16, minY: 64 + 6 / 16, maxY: 64 + 10 / 16, minZ: 8, maxZ: 9 },
+        east: { minX: 8, maxX: 9, minY: 64 + 6 / 16, maxY: 64 + 10 / 16, minZ: 8 + 6 / 16, maxZ: 8 + 10 / 16 },
+        west: { minX: 8, maxX: 9, minY: 64 + 6 / 16, maxY: 64 + 10 / 16, minZ: 8 + 6 / 16, maxZ: 8 + 10 / 16 },
       } as const
       for (const [facing, expected] of Object.entries(rodBoundsByFacing)) {
         expect(vertexBounds(modelAt(END_ROD, { facing }))).toStrictEqual(expected)
@@ -2426,8 +2484,8 @@ describe('adjacent special-block boundary visibility', () => {
     Effect.sync(() => {
       // Constructed chunk-input pair; attachment support blocks are omitted.
       const fullFace = geometryFaceKey('xPos', [
-        [1, 64 + 6 / 16, 6 / 16], [1, 64 + 10 / 16, 6 / 16],
-        [1, 64 + 10 / 16, 10 / 16], [1, 64 + 6 / 16, 10 / 16],
+        [1, 64 + 6 / 16, 5 / 16], [1, 64 + 10 / 16, 5 / 16],
+        [1, 64 + 10 / 16, 11 / 16], [1, 64 + 6 / 16, 11 / 16],
       ])
       const cases = [
         { id: 'west wall button covers the interface', neighbor: { facing: 'west', face: 'wall', powered: false }, expected: [] },
@@ -2609,7 +2667,7 @@ describe('adjacent special-block boundary visibility', () => {
         geometryFaceKey('xNeg', [[1, 64, 1], [1, 64, 1 + 1 / 16], [1, 65, 1 + 1 / 16], [1, 65, 1]]),
       ])
       expect(geometryFaceKeysOnPlane(quads.filter((quad) => quad.kind === 'stoneButton'), 'xNeg', 0, 3)).toStrictEqual([
-        geometryFaceKey('xNeg', [[3, 64 + 6 / 16, 1 + 6 / 16], [3, 64 + 6 / 16, 1 + 10 / 16], [3, 64 + 10 / 16, 1 + 10 / 16], [3, 64 + 10 / 16, 1 + 6 / 16]]),
+        geometryFaceKey('xNeg', [[3, 64 + 6 / 16, 1 + 5 / 16], [3, 64 + 6 / 16, 1 + 11 / 16], [3, 64 + 10 / 16, 1 + 11 / 16], [3, 64 + 10 / 16, 1 + 5 / 16]]),
       ])
       expect(geometryFaceKeysOnPlane(quads.filter((quad) => quad.kind === 'lever'), 'xNeg', 0, 5)).toStrictEqual([
         geometryFaceKey('xNeg', [[5, 64 + 6 / 16, 1 + 6 / 16], [5, 64 + 6 / 16, 1 + 10 / 16], [5, 64 + 10 / 16, 1 + 10 / 16], [5, 64 + 10 / 16, 1 + 6 / 16]]),
