@@ -1,5 +1,19 @@
 # @nerima-games/mc-meshing
 
+## 0.8.0
+
+### Minor Changes
+
+- Expose texture coordinates and oriented texture roles for end rods and redstone torches, and orient redstone wire texture coordinates along each segment.
+
+### Patch Changes
+
+- Classify spruce, jungle, and acacia logs and leaves as cube blocks with kernel 0.25.0.
+
+- Correct end rod, stone button, and redstone torch geometry.
+
+- Render both sides of redstone wire and its ascending connections.
+
 ## 0.7.6
 
 ### Patch Changes
