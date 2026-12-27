@@ -342,6 +342,147 @@ const geometryFaceKeysOnPlane = (
   .sort()
 
 describe('kernel-defined special block geometry', () => {
+  it.effect('maps rod and redstone torch stems to their visible texture columns', () =>
+    Effect.sync(() => {
+      for (const [blockId, state, bottom, textureHeight] of [
+        [END_ROD, { facing: 'up' }, 64 + 1 / 16, 1],
+        [REDSTONE_TORCH, { lit: true }, 64, 10 / 16],
+        [REDSTONE_TORCH, { lit: false }, 64, 10 / 16],
+      ] as const) {
+        const chunk = chunkWithStates([[8, 64, 8, blockId]], [[8, 64, 8, encodeState(blockId, state)]])
+        const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+        for (const direction of ['xPos', 'xNeg', 'zPos', 'zNeg'] as const) {
+          const stem = quads.find((quad) => quad.direction === direction
+            && quad.vertices.every(([, y]) => y >= bottom)
+            && vertexBounds([quad]).maxY - vertexBounds([quad]).minY > 0.5)
+          expect(stem).toHaveProperty('uv', [[7 / 16, 0], [9 / 16, 0], [9 / 16, textureHeight], [7 / 16, textureHeight]])
+          expect(stem).toHaveProperty('textureRole', 'side')
+        }
+      }
+    }),
+  )
+
+  it.effect('rotates rod texture coordinates and face roles with all six orientations', () =>
+    Effect.sync(() => {
+      for (const facing of ['up', 'down', 'north', 'south', 'east', 'west'] as const) {
+        const chunk = chunkWithStates([[8, 64, 8, END_ROD]], [[8, 64, 8, encodeState(END_ROD, { facing })]])
+        const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+        const axis = facing === 'up' || facing === 'down' ? 1 : facing === 'east' || facing === 'west' ? 0 : 2
+        const forward = { up: 'yPos', down: 'yNeg', north: 'zNeg', south: 'zPos', east: 'xPos', west: 'xNeg' }[facing]
+        const backward = { up: 'yNeg', down: 'yPos', north: 'zPos', south: 'zNeg', east: 'xNeg', west: 'xPos' }[facing]
+        const sides = quads.filter((quad) => {
+          const coordinates = quad.vertices.map((vertex) => vertex[axis])
+          return Math.max(...coordinates) - Math.min(...coordinates) === 15 / 16
+        })
+        for (const quad of quads) {
+          expect(quad.textureRole).toBe(quad.direction === forward ? 'top' : quad.direction === backward ? 'bottom' : 'side')
+          const [a, b, c] = quad.uv ?? []
+          if (!a || !b || !c) throw new Error('rod face has no texture coordinates')
+          const determinant = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+          expect(determinant).toBeGreaterThan(0)
+        }
+        expect(sides).toHaveLength(4)
+        for (const side of sides) {
+          expect(side.textureRole).toBe('side')
+          expect(side.uv).toHaveLength(4)
+          expect(new Set(side.uv?.map(([u]) => u))).toEqual(new Set([7 / 16, 9 / 16]))
+          expect(new Set(side.uv?.map(([, v]) => v))).toEqual(new Set([0, 1]))
+          const coordinates = side.vertices.map((vertex) => vertex[axis])
+          const min = Math.min(...coordinates)
+          const max = Math.max(...coordinates)
+          const reverse = facing === 'down' || facing === 'west' || facing === 'north'
+          expect(side.uv?.map(([, v]) => v)).toEqual(coordinates.map((value) => {
+            const distance = (value - min) / (max - min)
+            return reverse ? 1 - distance : distance
+          }))
+        }
+      }
+    }),
+  )
+
+  it.effect('assigns texture coordinates to lit and unlit wall torches', () =>
+    Effect.sync(() => {
+      for (const facing of ['north', 'south', 'east', 'west'] as const) {
+        for (const lit of [false, true]) {
+          const chunk = chunkWithStates([[8, 64, 8, REDSTONE_WALL_TORCH]], [[8, 64, 8, encodeState(REDSTONE_WALL_TORCH, { facing, lit })]])
+          const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+          expect(quads.length).toBeGreaterThan(0)
+          expect(quads.every((quad) => quad.uv?.length === 4 && quad.uv.every(([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1))).toBe(true)
+          const stems = quads.filter((quad) => vertexBounds([quad]).maxY - vertexBounds([quad]).minY > 0.5)
+          expect(stems.length).toBeGreaterThan(0)
+          for (const stem of stems) {
+            expect(new Set(stem.uv?.map(([u]) => u))).toEqual(new Set([7 / 16, 9 / 16]))
+            expect(new Set(stem.uv?.map(([, v]) => v))).toEqual(new Set([0, 10 / 16]))
+          }
+        }
+      }
+    }),
+  )
+
+  it.effect('maps both faces of every wire segment to block-local texture coordinates', () =>
+    Effect.sync(() => {
+      for (const direction of ['north', 'east', 'south', 'west'] as const) {
+        for (const connection of ['none', 'side', 'up'] as const) {
+          const connections = { north: 'none', east: 'none', south: 'none', west: 'none', [direction]: connection }
+          const state = { connections, power: 7 }
+          const chunk = chunkWithStates([[8, 64, 8, REDSTONE_WIRE]], [[8, 64, 8, encodeState(REDSTONE_WIRE, state)]])
+          const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+          expect(quads).toHaveLength({ none: 2, side: 4, up: 6 }[connection])
+          for (const [index, quad] of quads.entries()) {
+            const expected = quad.vertices.map(([x, y, z]) => {
+              if (quad.direction === 'yPos' || quad.direction === 'yNeg') {
+                const northSouth = direction === 'north' || direction === 'south'
+                return northSouth && (index >= 2 || connection !== 'none') ? [z - 8, x - 8] : [x - 8, z - 8]
+              }
+              if (quad.direction === 'xPos' || quad.direction === 'xNeg') return [y - 64, z - 8]
+              return [y - 64, x - 8]
+            })
+            expect(quad.uv).toEqual(expected)
+          }
+        }
+      }
+    }),
+  )
+
+  it.effect('orients the wire center for every combination of connections', () =>
+    Effect.sync(() => {
+      for (const north of ['none', 'side', 'up'] as const) {
+        for (const east of ['none', 'side', 'up'] as const) {
+          for (const south of ['none', 'side', 'up'] as const) {
+            for (const west of ['none', 'side', 'up'] as const) {
+              const state = { connections: { north, east, south, west }, power: 7 }
+              const chunk = chunkWithStates([[8, 64, 8, REDSTONE_WIRE]], [[8, 64, 8, encodeState(REDSTONE_WIRE, state)]])
+              const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+              const northSouthOnly = (north !== 'none' || south !== 'none') && east === 'none' && west === 'none'
+              for (const quad of quads.slice(0, 2)) {
+                expect(quad.uv).toEqual(quad.vertices.map(([x, , z]) => northSouthOnly ? [z - 8, x - 8] : [x - 8, z - 8]))
+              }
+            }
+          }
+        }
+      }
+    }),
+  )
+
+  it.effect('maps every standing redstone torch flame face to its texture region', () =>
+    Effect.sync(() => {
+      for (const lit of [false, true]) {
+        const chunk = chunkWithStates([[8, 64, 8, REDSTONE_TORCH]], [[8, 64, 8, encodeState(REDSTONE_TORCH, { lit })]])
+        const quads = Result.getOrThrow(meshSpecialBlocks(SPECIAL_LOOKUP, chunk, {}, CHUNK_HEIGHT))
+        const flames = quads.filter((quad) => {
+          const bounds = vertexBounds([quad])
+          return bounds.minY === 64 + 7.5 / 16 || bounds.maxY === 64 + 10.5 / 16
+        })
+        expect(flames).toHaveLength(6)
+        for (const flame of flames) {
+          expect(new Set(flame.uv?.map(([u]) => u))).toEqual(new Set([6 / 16, 10 / 16]))
+          const cap = flame.direction === 'yPos' || flame.direction === 'yNeg'
+          expect(new Set(flame.uv?.map(([, v]) => v))).toEqual(new Set(cap ? [6 / 16, 10 / 16] : [10 / 16, 14 / 16]))
+        }
+      }
+    }),
+  )
+
   it.effect('derives every supported non-cube kind from mc-kernel', () =>
     Effect.sync(() => {
       expect(Result.getOrThrow(blockIdsWithRenderKind('cactus'))).toContain(CACTUS)
