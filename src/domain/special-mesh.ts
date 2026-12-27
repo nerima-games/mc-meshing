@@ -1845,12 +1845,15 @@ const wireQuad = (
   light: QuadLight | undefined,
   face: Face,
   position: BlockPosition,
+  rotateHorizontal: boolean,
 ): SpecialBlockQuad => {
   const [lx, y, lz] = position
   const uvAt = ([x, vertexY, z]: SpecialVertex): readonly [number, number] => {
-    if (face.direction === 'yPos' || face.direction === 'yNeg') return [x - lx, z - lz]
-    if (face.direction === 'xPos' || face.direction === 'xNeg') return [z - lz, vertexY - y]
-    return [x - lx, vertexY - y]
+    if (face.direction === 'yPos' || face.direction === 'yNeg') {
+      return rotateHorizontal ? [z - lz, x - lx] : [x - lx, z - lz]
+    }
+    if (face.direction === 'xPos' || face.direction === 'xNeg') return [vertexY - y, z - lz]
+    return [vertexY - y, x - lx]
   }
   return {
     blockId,
@@ -1876,13 +1879,15 @@ const meshRedstoneWireCell = (
     return Result.fail(connections.failure)
   }
   const light = quadLightAt(chunk, neighbours, 'yPos', ...position)
-  const addBothFaces = (bounds: BoxBounds, direction: FaceDirection): void => {
+  const addBothFaces = (bounds: BoxBounds, direction: FaceDirection, rotateHorizontal: boolean): void => {
     for (const side of [direction, OPPOSITE_FACE[direction]]) {
       const face = faceOf(side)
-      result.push(wireQuad(blockId, boxVertices(face, bounds), blockState, light, face, position))
+      result.push(wireQuad(blockId, boxVertices(face, bounds), blockState, light, face, position, rotateHorizontal))
     }
   }
-  addBothFaces(wireBoundsOf(position, 'center'), 'yPos')
+  const northSouthOnly = (connections.success.north !== 'none' || connections.success.south !== 'none')
+    && connections.success.east === 'none' && connections.success.west === 'none'
+  addBothFaces(wireBoundsOf(position, 'center'), 'yPos', northSouthOnly)
   for (const direction of WIRE_DIRECTIONS) {
     const connection = connections.success[direction]
     if (connection !== 'none' && connection !== 'side' && connection !== 'up') {
@@ -1891,9 +1896,9 @@ const meshRedstoneWireCell = (
     if (connection === 'none') {
       continue
     }
-    addBothFaces(wireBoundsOf(position, direction), 'yPos')
+    addBothFaces(wireBoundsOf(position, direction), 'yPos', direction === 'north' || direction === 'south')
     if (connection === 'up') {
-      addBothFaces(upWireBoundsOf(position, direction), direction === 'north' || direction === 'south' ? 'zNeg' : 'xNeg')
+      addBothFaces(upWireBoundsOf(position, direction), direction === 'north' || direction === 'south' ? 'zNeg' : 'xNeg', false)
     }
   }
   return Result.void
