@@ -1,6 +1,6 @@
 {
   "name": "@nerima-games/mc-meshing",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "module",
   "description": "Pure chunk-data -> geometry-buffer conversion for the nerima-games Minecraft-clone rebuild: the three-valued opacity model, canonical face order, and greedy meshing.",
   "homepage": "https://github.com/nerima-games/mc-meshing#readme",
@@ -60,7 +60,7 @@
     "verify": "pnpm typecheck && pnpm lint && pnpm test"
   },
   "dependencies": {
-    "@nerima-games/mc-kernel": "0.25.0",
+    "@nerima-games/mc-kernel": "0.26.0",
     "effect": "4.0.5"
   },
   "devDependencies": {
