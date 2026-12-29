@@ -1,5 +1,11 @@
 # @nerima-games/mc-meshing
 
+## 0.8.1
+
+### Patch Changes
+
+- Pin mc-kernel 0.26.0 for the W5 portal piston release chain.
+
 ## 0.8.0
 
 ### Minor Changes
